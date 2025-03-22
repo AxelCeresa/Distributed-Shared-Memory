@@ -1,11 +1,15 @@
 #ifndef NETWORK_H
 #define NETWORK_H
 
+#include <stddef.h>
+#include <sys/types.h>
+
 #define MAX_WAITING 10
 
-size_t full_read(int fd, char *buf, size_t count);
-size_t full_write(int fd, char *buf, size_t count);
+size_t full_read(int fd, void *buf, size_t count);
+size_t full_write(int fd, void *buf, size_t count);
 
-int init_listen_socket();
+int init_listen_socket(int port);
+int init_communication_socket(u_long ip_addr, u_short port);
 
 #endif

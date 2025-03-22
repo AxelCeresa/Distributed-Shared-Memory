@@ -1,4 +1,6 @@
 #include <arpa/inet.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <unistd.h>
 #include <sys/socket.h>
 
@@ -6,7 +8,7 @@
 
 
 
-size_t full_read(int fd, char *buf, size_t count) {
+size_t full_read(int fd, void *buf, size_t count) {
     size_t n, temp;
 
     n = 0;
@@ -21,7 +23,7 @@ size_t full_read(int fd, char *buf, size_t count) {
 
 
 
-size_t full_write(int fd, char *buf, size_t count) {
+size_t full_write(int fd, void *buf, size_t count) {
     size_t n, temp;
 
     n = 0;
@@ -44,17 +46,40 @@ int init_listen_socket(int port) {
 
     if((fd = socket(AF_INET, SOCK_STREAM, 0)) < 0) {
         perror("socket");
-        exit(1);
+        return -1;
     }
 
-    if(bind(fd, (struct sockaddr *) sa_server, sizeof(sa_server)) < 0) {
+    if(bind(fd, (struct sockaddr *) &sa_server, sizeof(sa_server)) < 0) {
+        close(fd);
         perror("bind");
-        exit(2);
+        return -1;
     }
 
     if(listen(fd, MAX_WAITING) < 0) {
         perror("listen");
-        exit(3);
+        return -1;
+    }
+
+    return fd;
+}
+
+int init_communication_socket(u_long ip_addr, u_short port){
+    int fd;
+    struct sockaddr_in sa_serveur = {
+        .sin_family = AF_INET,
+        .sin_port = port,
+        .sin_addr.s_addr = ip_addr,
+    };
+
+    if((fd = socket(AF_INET, SOCK_STREAM, 0)) < 0) {
+        perror("socket");
+        return -1;
+    }
+
+    if (connect(fd, (struct sockaddr*) &sa_serveur, sizeof(sa_serveur)) != 0){
+        close(fd);
+        perror("connect");
+        return -1;
     }
 
     return fd;
