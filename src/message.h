@@ -20,15 +20,15 @@
 
 // A voir pour les parametres choisis
 int send_req_connection(u_long ip_addr, u_short port);
-int send_rep_connection(int fd, unsigned long size_dsm, struct sockaddr_in* ips, int* owners, int nb_sites);
-int send_new_site(int * id_sites, int nb_sites, int id);
-int send_hello(int fd, int id);
-int send_req_mutex(int* id_sites, int nb_sites, short mode, unsigned long offset, unsigned long size);
-int send_rep_mutex(int fd);
-int send_req_page(int fd, int id_page);
-int send_rep_page(int fd, char* page, int size_page);
-int send_invalidate(int* id_sites, int nb_sites, int id_page);
-int send_end(int* id_sites, int nb_sites, int nb_pages, int* id_pages, char** pages, int size_page);
+int send_rep_connection(int fd, unsigned long size_dsm, struct sockaddr_in* ips, int* owners, int nb_sites, unsigned long clock);
+int send_new_site(int * id_sites, int nb_sites, int id, unsigned long clock);
+int send_hello(int fd, int id, unsigned long clock);
+int send_req_mutex(int* id_sites, int nb_sites, short mode, unsigned long offset, unsigned long size, unsigned long clock);
+int send_rep_mutex(int fd, unsigned long clock);
+int send_req_page(int fd, int id_page, unsigned long clock);
+int send_rep_page(int fd, int id_page, char* page, int size_page, unsigned long clock);
+int send_invalidate(int* id_sites, int nb_sites, int id_page, unsigned long clock);
+int send_end(int* id_sites, int nb_sites, int nb_pages, int* id_pages, char** pages, int size_page, unsigned long clock);
 
 
 #endif

@@ -15,11 +15,14 @@ int send_req_connection(u_long ip_addr, u_short port){
 	return fd;
 }
 
-int send_rep_connection(int fd, unsigned long size_dsm, struct sockaddr_in* ips, int* owners, int nb_sites){
+int send_rep_connection(int fd, unsigned long size_dsm, struct sockaddr_in* ips, int* owners, int nb_sites, unsigned long clock){
 	int val;
 	short message = REP_CONNECTION;
 
 	val = full_write(fd, &message, sizeof(short));
+	if (val < 0) return val;
+
+	val = full_write(fd, &clock, sizeof(unsigned long));
 	if (val < 0) return val;
 
 	val = full_write(fd, &size_dsm, sizeof(unsigned long));
@@ -40,13 +43,16 @@ int send_rep_connection(int fd, unsigned long size_dsm, struct sockaddr_in* ips,
 }
 
 // Decider si on met l'id du site actuel en parametre ou si on met -1 dans la case associee au site
-int send_new_site(int* id_sites, int nb_sites, int id){
+int send_new_site(int* id_sites, int nb_sites, int id, unsigned long clock){
 	int val;
 	short message = NEW_SITE;
 
 	for (int i = 0; i < nb_sites; i++){
 		if (id_sites[i] != -1){
 			val = full_write(id_sites[i], &message, sizeof(short));
+			if (val < 0) return val;
+
+			val = full_write(id_sites[i], &clock, sizeof(unsigned long));
 			if (val < 0) return val;
 
 			val = full_write(id_sites[i], &id, sizeof(int));
@@ -57,11 +63,14 @@ int send_new_site(int* id_sites, int nb_sites, int id){
 	return 0;
 }
 
-int send_hello(int fd, int id){
+int send_hello(int fd, int id, unsigned long clock){
 	int val;
 	short message = HELLO;
 
 	val = full_write(fd, &message, sizeof(short));
+	if (val < 0) return val;
+
+	val = full_write(fd, &clock, sizeof(unsigned long));
 	if (val < 0) return val;
 
 	val = full_write(fd, &id, sizeof(int));
@@ -71,13 +80,16 @@ int send_hello(int fd, int id){
 }
 
 // Decider si on met l'id du site actuel en parametre ou si on met -1 dans la case associee au site
-int send_req_mutex(int* id_sites, int nb_sites, short mode, unsigned long offset, unsigned long size){
+int send_req_mutex(int* id_sites, int nb_sites, short mode, unsigned long offset, unsigned long size, unsigned long clock){
 	int val;
 	short message = REQ_MUTEX;
 
 	for (int i = 0; i < nb_sites; i++){
 		if (id_sites[i] != -1){
 			val = full_write(id_sites[i], &message, sizeof(short));
+			if (val < 0) return val;
+
+			val = full_write(id_sites[i], &clock, sizeof(unsigned long));
 			if (val < 0) return val;
 
 			val = full_write(id_sites[i], &mode, sizeof(short));
@@ -94,21 +106,27 @@ int send_req_mutex(int* id_sites, int nb_sites, short mode, unsigned long offset
 	return 0;
 }
 
-int send_rep_mutex(int fd){
+int send_rep_mutex(int fd, unsigned long clock){
 	int val;
 	short message = REP_MUTEX;
 
 	val = full_write(fd, &message, sizeof(short));
 	if (val < 0) return val;
 
+	val = full_write(fd, &clock, sizeof(unsigned long));
+	if (val < 0) return val;
+
 	return 0;
 }
 
-int send_req_page(int fd, int id_page){
+int send_req_page(int fd, int id_page, unsigned long clock){
 	int val;
 	short message = REQ_PAGE;
 
 	val = full_write(fd, &message, sizeof(short));
+	if (val < 0) return val;
+
+	val = full_write(fd, &clock, sizeof(unsigned long));
 	if (val < 0) return val;
 
 	val = full_write(fd, &id_page, sizeof(int));
@@ -117,11 +135,17 @@ int send_req_page(int fd, int id_page){
 	return 0;
 }
 
-int send_rep_page(int fd, char* page, int size_page){
+int send_rep_page(int fd, int id_page, char* page, int size_page, unsigned long clock){
 	int val;
 	short message = REP_PAGE;
 
 	val = full_write(fd, &message, sizeof(short));
+	if (val < 0) return val;
+
+	val = full_write(fd, &clock, sizeof(unsigned long));
+	if (val < 0) return val;
+
+	val = full_write(fd, &id_page, sizeof(int));
 	if (val < 0) return val;
 
 	val = full_write(fd, page, size_page);
@@ -131,13 +155,16 @@ int send_rep_page(int fd, char* page, int size_page){
 }
 
 // Decider si on met l'id du site actuel en parametre ou si on met -1 dans la case associee au site
-int send_invalidate(int* id_sites, int nb_sites, int id_page){
+int send_invalidate(int* id_sites, int nb_sites, int id_page, unsigned long clock){
 	int val;
 	short message = INVALIDATE;
 
 	for (int i = 0; i < nb_sites; i++){
 		if (id_sites[i] != -1){
 			val = full_write(id_sites[i], &message, sizeof(short));
+			if (val < 0) return val;
+
+			val = full_write(id_sites[i], &clock, sizeof(unsigned long));
 			if (val < 0) return val;
 
 			val = full_write(id_sites[i], &id_page, sizeof(int));
@@ -149,13 +176,16 @@ int send_invalidate(int* id_sites, int nb_sites, int id_page){
 }
 
 // Decider si on met l'id du site actuel en parametre ou si on met -1 dans la case associee au site
-int send_end(int* id_sites, int nb_sites, int nb_pages, int* id_pages, char** pages, int size_page){
+int send_end(int* id_sites, int nb_sites, int nb_pages, int* id_pages, char** pages, int size_page, unsigned long clock){
 	int val;
 	short message = END;
 
 	for (int i = 0; i < nb_sites; i++){
 		if (id_sites[i] != -1){
 			val = full_write(id_sites[i], &message, sizeof(short));
+			if (val < 0) return val;
+
+			val = full_write(id_sites[i], &clock, sizeof(unsigned long));
 			if (val < 0) return val;
 
 			for (int j = 0; j < nb_pages; j++){
