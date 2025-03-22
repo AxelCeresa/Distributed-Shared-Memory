@@ -137,8 +137,9 @@ void* thread_fn_message(void* arg){
 			goto tag_error;
 		}
 
-		i = 0;
+		i = -1;
 		while(retval > 0){
+			i++;
 			if (poll_list[i].revents & POLLIN){
 				int val;
 				short message;
@@ -152,6 +153,7 @@ void* thread_fn_message(void* arg){
 
 				// Update clock
 				clock_s = max(clock_s, h) + 1;
+				retval--;
 
 				switch(message){
 					case REQ_CONNECTION:
@@ -198,7 +200,6 @@ void* thread_fn_message(void* arg){
 						goto tag_error;
 				}
 			}
-			i++;
 		}
 	}
 	tag_error: // utilise pour detecter l'erreur en sortie de thread
