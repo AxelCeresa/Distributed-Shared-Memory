@@ -10,7 +10,7 @@
 #include <pthread.h>
 #include <sys/mman.h>
 #include <stdbool.h>
-
+#include <signal.h>
 
 /*********************************GLOBAL VARIABLES************************************/
 
@@ -27,12 +27,37 @@ int nb_sites;
 bool error = false;
 void* addr_dsm;
 unsigned long size_dsm;
+void* dsm_requested[2]; // part of the dsm requested
 
 pthread_mutex_t mutex;
+pthread_cond_t condition;
 
 
 
 /************************************Handler SIGSEGV********************************/
+static void handler_sig(int sig, siginfo_t *si, void *unused){
+	void* addr = si->si_addr;
+	if ((addr < dsm_requested[0]) || (addr > dsm_requested[1])){
+		// Throw a new SIGSEGV
+		struct sigaction sa;
+		sa.sa_flags = 0;
+		sigemptyset(&sa.sa_mask);
+		sa.sa_handler = SIG_DFL;
+		if (sigaction(SIGSEGV, &sa, NULL) == -1){
+			perror("sigaction");
+			error = true;
+			return;
+		}
+	}
+
+	int id_page = ((addr - addr_dsm) / SIZE_PAGE);
+	pthread_mutex_lock(&mutex);
+	clock_s++;
+	int val = send_req_page(id_site[pageOwner[id_page]], id_page, clock_s);
+	if (val < 0) error = true;
+	pthread_cond_wait(&condition, &mutex);
+	pthread_mutex_unlock(&mutex);
+}
 
 
 
@@ -96,6 +121,11 @@ int recv_rep_page(int fd){
 	if (val < 0) return val;
 
 	memcpy(addr, buf, SIZE_PAGE);
+
+	pthread_mutex_lock(&mutex);
+	pthread_cond_signal(&condition);
+	pthread_mutex_unlock(&mutex);
+
 	return 0;
 }
 
@@ -211,10 +241,33 @@ void* thread_fn_message(void* arg){
 
 /**************************************DSM API**************************************/
 
-void *init_dsm(size_t size){
+int initialisation(){
 	SIZE_PAGE = getpagesize();
 	pageOwner = (int*) malloc(sizeof(int)*SIZE_PAGE);
-	if (pageOwner == NULL) return NULL;
+	if (pageOwner == NULL) return -1;
+
+	struct sigaction sa;
+	sa.sa_flags = SA_SIGINFO;
+	sigemptyset(&sa.sa_mask);
+	sa.sa_sigaction = handler_sig;
+	if (sigaction(SIGSEGV, &sa, NULL) == -1){
+		perror("sigaction");
+		return -2;
+	}
+
+	pthread_mutex_init(&mutex, NULL);
+	pthread_cond_init(&condition, NULL);
+	return 0;
+}
+
+
+void *init_dsm(size_t size){
+	int val = initialisation();
+	if (val == -1) return NULL;
+	if (val == -2){
+		free(pageOwner);
+		return NULL;
+	}
 
 	// Suite
 	return NULL; // pour enlever les warning
@@ -222,9 +275,12 @@ void *init_dsm(size_t size){
 
 
 size_t *connect_dsm(struct sockaddr_in addr){
-	SIZE_PAGE = getpagesize();
-	pageOwner = (int*) malloc(sizeof(int)*SIZE_PAGE);
-	if (pageOwner == NULL) return NULL;
+	int val = initialisation();
+	if (val == -1) return NULL;
+	if (val == -2){
+		free(pageOwner);
+		return NULL;
+	}
 
 	// Suite
 	return NULL; // pour enlever les warning
