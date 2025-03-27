@@ -67,8 +67,8 @@ int init_communication_socket(u_long ip_addr, u_short port){
     int fd;
     struct sockaddr_in sa_serveur = {
         .sin_family = AF_INET,
-        .sin_port = port,
-        .sin_addr.s_addr = ip_addr,
+        .sin_port = htons(port),
+        .sin_addr.s_addr = htonl(ip_addr),
     };
 
     if((fd = socket(AF_INET, SOCK_STREAM, 0)) < 0) {
