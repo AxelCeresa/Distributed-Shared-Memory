@@ -21,7 +21,6 @@ int send_req_connection(u_long ip_addr, u_short port){
 
 int send_rep_connection(int fd, uint64_t size_dsm, int nb_sites, struct sockaddr_in* ips, int nb_pages, int* owners, uint64_t clock){
 	int val;
-	struct sockaddr_in sock;
 	uint8_t message = REP_CONNECTION;
 
 	val = full_write(fd, &message, sizeof(uint8_t));
@@ -36,14 +35,20 @@ int send_rep_connection(int fd, uint64_t size_dsm, int nb_sites, struct sockaddr
 	val = full_write(fd, &nb_sites, sizeof(int));
 	if (val < 0) return val;
 
+	uint16_t port;
+	uint32_t ip;
 	for (int i = 0; i < nb_sites; i++){
-		sock.sin_port = htons(ips[i].sin_port);
-        sock.sin_addr.s_addr = htonl(ips[i].sin_addr.s_addr);
-		val = full_write(fd, &sock, sizeof(struct sockaddr_in));
+		port = htons(ips[i].sin_port);
+        ip = htonl(ips[i].sin_addr.s_addr);
+
+		val = full_write(fd, &port, sizeof(uint16_t));
+		if (val < 0) return val;
+
+		val = full_write(fd, &ip, sizeof(uint32_t));
 		if (val < 0) return val;
 	}
 
-	val = full_write(fd, &owners, sizeof(int)*nb_pages);
+	val = full_write(fd, owners, sizeof(int)*nb_pages);
 	if (val < 0) return val;
 
 	return 0;

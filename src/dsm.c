@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <unistd.h>
 #include <poll.h>
 #include <pthread.h>
@@ -69,6 +70,13 @@ static inline uint64_t max(uint64_t a, uint64_t b){
 	return m;
 }
 
+static inline uint8_t sockaddr_in_equals(struct sockaddr_in* a, struct sockaddr_in* b){
+	if (a->sin_family == b->sin_family && a->sin_port == b->sin_port && a->sin_addr.s_addr == b->sin_addr.s_addr){
+		return 1;
+	}
+	return 0;
+}
+
 // A voir ou verrouiller le mutex
 // A definir
 
@@ -107,23 +115,36 @@ int recv_rep_connection(int fd){
 	val = full_read(fd, &nb_sites, sizeof(int));
 	if (val < 0) return val;
 
-	struct sockaddr_in sock;
+	uint16_t port;
+	uint32_t ip;
 	for (int i = 0; i < nb_sites; i++){
-		val = full_read(fd, &sock, sizeof(struct sockaddr_in));
-		sockaddr_list[i+1].sin_port = ntohs(sock.sin_port);
-        sockaddr_list[i+1].sin_addr.s_addr = ntohl(sock.sin_addr.s_addr);
+
+		val = full_read(fd, &port, sizeof(uint16_t));
 		if (val < 0) return val;
+
+		val = full_read(fd, &ip, sizeof(uint32_t));
+		if (val < 0) return val;
+
+		sockaddr_list[i+1].sin_family = AF_INET;
+		sockaddr_list[i+1].sin_port = ntohs(port);
+        sockaddr_list[i+1].sin_addr.s_addr = ntohl(ip);
+		
 	}
 
 	// A voir le &pageOwner
-	val = full_read(fd, &pageOwner, sizeof(int)*nb_pages);
+	val = full_read(fd, pageOwner, sizeof(int)*nb_pages);
 	if (val < 0) return val;
 
 	nb_sites++;
 	fd_site[0] = -1;
 	// sockaddr_list[0] -> rempli par le init listen socket
+	addr_dsm = mmap(0, size_dsm, PROT_NONE, MAP_ANONYMOUS, -1, 0);
+	if (addr_dsm == MAP_FAILED){
+		perror("mmap");
+		return -1;
+	}
 
-	for (int i = 1; i < nb_sites; i++){
+	for (int i = 2; i < nb_sites; i++){
 		filedesc = init_communication_socket(sockaddr_list[i].sin_addr.s_addr, sockaddr_list[i].sin_port);
 		if (filedesc == -1){
 			return -1;
@@ -134,10 +155,6 @@ int recv_rep_connection(int fd){
 	pthread_mutex_unlock(&mutex);
 	return 0;
 }
-
-
-// int recv_new_site(int fd);
-// int recv_hello(int fd);
 
 
 int recv_req_mutex(int fd);
@@ -249,14 +266,6 @@ void* thread_fn_message(void* arg){
 						break;
 					case REP_CONNECTION:
 						val = recv_rep_connection(fd_site[i]);
-						if (val < 0) goto tag_error;
-						break;
-					case NEW_SITE:
-						val = recv_new_site(fd_site[i]);
-						if (val < 0) goto tag_error;
-						break;
-					case HELLO:
-						val = recv_hello(fd_site[i]);
 						if (val < 0) goto tag_error;
 						break;
 					case REQ_MUTEX:

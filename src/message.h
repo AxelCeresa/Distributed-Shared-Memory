@@ -22,8 +22,8 @@
 // A voir pour les parametres choisis
 int send_req_connection(u_long ip_addr, u_short port);
 int send_rep_connection(int fd, uint64_t size_dsm, int nb_sites, struct sockaddr_in* ips, int nb_pages, int* owners, uint64_t clock);
-int send_new_site(int * id_sites, int nb_sites, int id, uint64_t clock);
-int send_hello(int fd, int id, uint64_t clock);
+//int send_new_site(int * id_sites, int nb_sites, int id, uint64_t clock);
+//int send_hello(int fd, int id, uint64_t clock);
 int send_req_mutex(int* id_sites, int nb_sites, uint8_t mode, uint64_t offset, uint64_t size, uint64_t clock);
 int send_rep_mutex(int fd, uint64_t clock);
 int send_req_page(int fd, int id_page, uint64_t clock);
