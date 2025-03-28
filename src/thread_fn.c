@@ -18,12 +18,9 @@ void* thread_fn_message(void* arg){
 	struct pollfd poll_list[MAX_USER];
 	int retval, i;
 
-	for (i = 0; i < nb_sites; i++){
-		// Si on choisi de mettre -1 dans la case i (Voir message.c)
-		if (fd_site[i] != -1){
-			poll_list[i].fd = fd_site[i];
-			poll_list[i].events = POLLIN;
-		}
+	for (i = 1; i < nb_sites; i++){
+        poll_list[i].fd = fd_site[i];
+        poll_list[i].events = POLLIN;
 	}
 
 	while(1){ // Gerer la fin ou le deblocage

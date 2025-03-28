@@ -209,6 +209,7 @@ int recv_rep_page(int fd){
 	return 0;
 }
 
+
 int recv_invalidate(int fd){
 	int id_page, val;
 	val = full_read(fd, &id_page, sizeof(int));
@@ -254,8 +255,15 @@ int recv_end(int fd){
 	}
 
 	pthread_mutex_lock(&mutex);
-	nb_sites--;
-	// Gérer les tableaux ainsi que les cases vides que cela entraine
+	
+	for (int i = 1; i < nb_sites; i++){
+        if (fd_site[i] == fd){
+            fd_site[i] = -1;
+            break;
+        }
+    }
+    nb_sites--;
+
 	pthread_mutex_unlock(&mutex);
 	return 0;
 }

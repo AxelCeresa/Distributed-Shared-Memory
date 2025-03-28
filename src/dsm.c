@@ -37,6 +37,7 @@ pthread_t thread_message;
 
 
 /************************************Handler SIGSEGV********************************/
+
 static void handler_sig(int sig, siginfo_t *si, void *unused){
 	void* addr = si->si_addr;
 	if ((addr < dsm_requested[0]) || (addr > dsm_requested[1])){

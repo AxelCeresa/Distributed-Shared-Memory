@@ -19,6 +19,7 @@ int send_req_connection(u_long ip_addr, u_short port){
 	return fd;
 }
 
+
 int send_rep_connection(int fd, uint64_t size_dsm, int nb_sites, struct sockaddr_in* ips, int nb_pages, int* owners, uint64_t clock){
 	int val;
 	uint8_t message = REP_CONNECTION;
@@ -54,43 +55,7 @@ int send_rep_connection(int fd, uint64_t size_dsm, int nb_sites, struct sockaddr
 	return 0;
 }
 
-/*
-int send_new_site(int* id_sites, int nb_sites, int id, uint64_t clock){
-	int val;
-	uint8_t message = NEW_SITE;
 
-	for (int i = 1; i < nb_sites; i++){
-		val = full_write(id_sites[i], &message, sizeof(uint8_t));
-		if (val < 0) return val;
-
-		val = full_write(id_sites[i], &clock, sizeof(uint64_t));
-		if (val < 0) return val;
-
-		val = full_write(id_sites[i], &id, sizeof(int));
-		if (val < 0) return val;
-	}
-
-	return 0;
-}
-
-int send_hello(int fd, int id, uint64_t clock){
-	int val;
-	uint8_t message = HELLO;
-
-	val = full_write(fd, &message, sizeof(uint8_t));
-	if (val < 0) return val;
-
-	val = full_write(fd, &clock, sizeof(uint64_t));
-	if (val < 0) return val;
-
-	val = full_write(fd, &id, sizeof(int));
-	if (val < 0) return val;	
-
-	return 0;
-}
-*/
-
-// Decider si on met l'id du site actuel en parametre ou si on met -1 dans la case associee au site
 int send_req_mutex(int* id_sites, int nb_sites, uint8_t mode, uint64_t offset, uint64_t size, uint64_t clock){
 	int val;
 	uint8_t message = REQ_MUTEX;
@@ -115,6 +80,7 @@ int send_req_mutex(int* id_sites, int nb_sites, uint8_t mode, uint64_t offset, u
 	return 0;
 }
 
+
 int send_rep_mutex(int fd, uint64_t clock){
 	int val;
 	uint8_t message = REP_MUTEX;
@@ -127,6 +93,7 @@ int send_rep_mutex(int fd, uint64_t clock){
 
 	return 0;
 }
+
 
 int send_req_page(int fd, int id_page, uint64_t clock){
 	int val;
@@ -143,6 +110,7 @@ int send_req_page(int fd, int id_page, uint64_t clock){
 
 	return 0;
 }
+
 
 int send_rep_page(int fd, int id_page, char* page, int size_page, uint64_t clock){
 	int val;
@@ -163,7 +131,7 @@ int send_rep_page(int fd, int id_page, char* page, int size_page, uint64_t clock
 	return 0;
 }
 
-// Decider si on met l'id du site actuel en parametre ou si on met -1 dans la case associee au site
+
 int send_invalidate(int* id_sites, int nb_sites, int id_page, uint64_t clock){
 	int val;
 	uint8_t message = INVALIDATE;
