@@ -20,19 +20,28 @@
 static int SIZE_PAGE; // initialisation impossible statiquement
 
 int my_fd;
-uint64_t clock_s;
+uint64_t my_clock;
 uint8_t state;
 int* pageOwner;
 int fd_site[MAX_USER];
 struct sockaddr_in sockaddr_list[MAX_USER];
 int nb_sites;
 bool error = false;
+bool end = false;
 void* addr_dsm;
 uint64_t size_dsm;
 void* dsm_requested[2]; // part of the dsm requested
+uint8_t access_mode_dsm;
+int qm;
+
+// Riccard-Aggrawala
+int wait_list[MAX_USER] = {};
+int nb_answer;
 
 pthread_mutex_t mutex;
 pthread_cond_t condition;
+pthread_t thread_accept;
+pthread_t thread_message;
 
 
 
@@ -54,8 +63,8 @@ static void handler_sig(int sig, siginfo_t *si, void *unused){
 
 	int id_page = ((addr - addr_dsm) / SIZE_PAGE);
 	pthread_mutex_lock(&mutex);
-	clock_s++;
-	int val = send_req_page(fd_site[pageOwner[id_page]], id_page, clock_s);
+	my_clock++;
+	int val = send_req_page(fd_site[pageOwner[id_page]], id_page, my_clock);
 	if (val < 0) error = true;
 	pthread_cond_wait(&condition, &mutex);
 	pthread_mutex_unlock(&mutex);
@@ -70,17 +79,31 @@ static inline uint64_t max(uint64_t a, uint64_t b){
 	return m;
 }
 
-static inline uint8_t sockaddr_in_equals(struct sockaddr_in* a, struct sockaddr_in* b){
-	if (a->sin_family == b->sin_family && a->sin_port == b->sin_port && a->sin_addr.s_addr == b->sin_addr.s_addr){
+// Return 1 if I'm priority, 0 if fd is priority else -1
+static inline uint8_t sockaddr_in_cmp(int fd){
+	struct sockaddr_in* a, *b;
+	a = &sockaddr_list[0];
+	for (int i = 1; i < nb_sites; i++){
+		if (fd_site[i] == fd){
+			b = &sockaddr_list[i];
+			break;
+		}
+	}
+
+	if ((a->sin_port < b->sin_port) || 
+		(a->sin_port == b->sin_port && a->sin_addr.s_addr < b->sin_addr.s_addr)){
 		return 1;
 	}
-	return 0;
+	if ((a->sin_port > b->sin_port) || 
+		(a->sin_port == b->sin_port && a->sin_addr.s_addr > b->sin_addr.s_addr)){
+		return 0;
+	}
+	return -1;
 }
 
 // A voir ou verrouiller le mutex
 // A definir
 
-// A voir case 1, je m'en occupe !
 int recv_req_connection(int fd){
 	int val, nb_pages;
 
@@ -88,9 +111,10 @@ int recv_req_connection(int fd){
 	nb_pages += ((size_dsm % SIZE_PAGE) > 0 ? 1 : 0);
 
 	pthread_mutex_lock(&mutex);
-	val = send_rep_connection(fd, size_dsm, nb_sites, sockaddr_list, nb_pages, pageOwner, clock_s);
+	my_clock++;
+	val = send_rep_connection(fd, size_dsm, nb_sites, sockaddr_list, nb_pages, pageOwner, my_clock);
 	fd_site[nb_sites] = fd;
-	// le thread accept gere sockaddr_list
+	// sockaddr_list[nb_sites] = ... -> accept
 	nb_sites++;
 	pthread_mutex_unlock(&mutex);
 
@@ -157,8 +181,67 @@ int recv_rep_connection(int fd){
 }
 
 
-int recv_req_mutex(int fd);
-int recv_rep_mutex(int fd);
+int recv_req_mutex(int fd, uint64_t previous_clock, uint64_t received_clock){
+	int val;
+	uint8_t mode;
+	uint64_t offset, size;
+
+	val = full_read(fd, &mode, sizeof(uint8_t));
+	if (val < 0) return val;
+
+	val = full_read(fd, &offset, sizeof(uint64_t));
+	if (val < 0) return val;
+
+	val = full_read(fd, &size, sizeof(uint64_t));
+	if (val < 0) return val;
+
+	uint64_t offset_dsm_requested[2];
+	if (state == REQUESTING){
+		offset_dsm_requested[0] = (dsm_requested[0] - addr_dsm);
+
+	}
+
+	if ((state == NOT_REQUESTING) || 
+		((state == REQUESTING) && (((offset+size) < (dsm_requested[0] - addr_dsm)) || (offset > (dsm_requested[1] - addr_dsm)))) ||
+		((state == REQUESTING) && (access_mode_dsm == MODE_READ) && (mode == MODE_READ)) ||
+		((state == REQUESTING) && (received_clock < previous_clock)) ||
+		((state == REQUESTING) && ((received_clock == previous_clock) && (sockaddr_in_cmp(fd) == 0)))){
+			pthread_mutex_lock(&mutex);
+			my_clock++;
+			val = send_rep_mutex(fd, my_clock);
+			pthread_mutex_unlock(&mutex);
+			if (val < 0) return val;
+	}
+	else{
+		pthread_mutex_lock(&mutex);
+		int pos = wait_list[0]++;
+		wait_list[pos] = fd;
+		pthread_mutex_unlock(&mutex);
+	}
+
+	return 0;
+}
+
+/* Peut-on avoir un probleme si on envoi une demande de mutex à tous les sites
+	puis avant de recevoir cette demande, un site recoit une initialisation d'un nouveau site
+	et donc cette demande pourrait avoir une clock inférieure et pourtant elle ne sera pas prise en compte
+	pour l'accès à la section critique car le site demandeur ne connaissait pas encore son existence
+	et si ce nouveau site fait également une demande sur la même zone avec un mode opposé, je me demande
+	si l'on n'aurait pas des problèmes */
+
+// Peut-être qu'un message de chaque site permettant de mettre à jour la clock du nouveau site pourrait être intéressant
+int recv_rep_mutex(int fd){
+	pthread_mutex_lock(&mutex);
+	nb_answer--;
+
+	if (nb_answer == 0){
+		pthread_cond_signal(&condition);
+	}
+
+	pthread_mutex_unlock(&mutex);
+	return 0;
+}
+
 
 int recv_req_page(int fd){
 	int id_page, val;
@@ -170,7 +253,7 @@ int recv_req_page(int fd){
 	memcpy(buf, addr, SIZE_PAGE);
 
 	pthread_mutex_lock(&mutex);
-	clock_s++;
+	my_clock++;
 	val = full_write(fd, buf, SIZE_PAGE);
 	pthread_mutex_unlock(&mutex);
 	if (val < 0) return val;
@@ -218,7 +301,41 @@ int recv_invalidate(int fd){
 	return 0;
 }
 
-int recv_end(int fd);
+
+int recv_end(int fd){
+	int val, nb_pages_received, id_page;
+	void* addr;
+	char page[SIZE_PAGE];
+
+	val = full_read(fd, &nb_pages_received, sizeof(int));
+	if (val < 0) return val;
+
+	for (int i = 0; i < nb_pages_received; i++){
+		val = full_write(fd, &id_page, sizeof(int));
+		if (val < 0) return val;
+
+		val = full_write(fd, page, SIZE_PAGE);
+		if (val < 0) return val;
+
+		addr = addr_dsm + (id_page * SIZE_PAGE);
+		val = mprotect(addr, 20, PROT_READ | PROT_WRITE);
+		if (val == -1){
+			perror("mprotect");
+			return val;
+		}
+
+		pthread_mutex_lock(&mutex);
+		memcpy(addr, page, SIZE_PAGE);
+		pageOwner[id_page] = my_fd;
+		pthread_mutex_unlock(&mutex);
+	}
+
+	pthread_mutex_lock(&mutex);
+	nb_sites--;
+	// Gérer les tableaux ainsi que les cases vides que cela entraine
+	pthread_mutex_unlock(&mutex);
+	return 0;
+}
 
 
 
@@ -247,16 +364,17 @@ void* thread_fn_message(void* arg){
 			if (poll_list[i].revents & POLLIN){
 				int val;
 				uint8_t message;
-				uint64_t h;
+				uint64_t previous_clock, received_clock;
 
 				val = full_read(fd_site[i], &message, sizeof(uint8_t));
 				if (val < 0) goto tag_error;
 
-				val = full_read(fd_site[i], &h, sizeof(uint64_t));
+				val = full_read(fd_site[i], &received_clock, sizeof(uint64_t));
 				if (val < 0) goto tag_error;
 
 				// Update clock
-				clock_s = max(clock_s, h) + 1;
+				previous_clock = my_clock;
+				my_clock = max(my_clock, received_clock) + 1;
 				retval--;
 
 				switch(message){
@@ -269,7 +387,7 @@ void* thread_fn_message(void* arg){
 						if (val < 0) goto tag_error;
 						break;
 					case REQ_MUTEX:
-						val = recv_req_mutex(fd_site[i]);
+						val = recv_req_mutex(fd_site[i], previous_clock, received_clock);
 						if (val < 0) goto tag_error;
 						break;
 					case REP_MUTEX:
@@ -304,11 +422,54 @@ void* thread_fn_message(void* arg){
 }
 
 
+/***********************************Thread accept***********************************/
+
+void* thread_fn_accept(void* arg){
+	int val, fd;
+	struct sockaddr_in sock;
+	socklen_t size_sock = sizeof(struct sockaddr_in);
+	int port = *((int *) arg);
+	
+	val = init_accept_socket(port);
+	if (val == -1){
+		error = true;
+		return NULL;
+	}
+	my_fd = val;
+
+	while(end == false){
+		fd = accept(my_fd, (struct sockaddr*) &sock, &size_sock);
+		if (fd == -1){
+			error = true;
+			return NULL;
+		}
+
+		pthread_mutex_lock(&mutex);
+		nb_sites++;
+		for (int i = 1; i < nb_sites; i++){
+			if (fd_site[i] == -1){
+				fd_site[i] = fd;
+				sockaddr_list[i].sin_family = AF_INET;
+				sockaddr_list[i].sin_port = ntohs(sock.sin_port);
+				sockaddr_list[i].sin_addr.s_addr = ntohl(sock.sin_addr.s_addr);
+			}
+		}
+
+		// Ici j'enverrai bien un message au nouveau site juste histoire de partager son horloge
+		pthread_mutex_unlock(&mutex);
+	}
+	// Histoire de différencier d'un NULL en cas de gestion d'erreurs
+	return &my_fd;
+}
+
+
+
 
 /**************************************DSM API**************************************/
 
-int initialisation(){
+int initialisation(int port){
 	SIZE_PAGE = getpagesize();
+	state = NOT_REQUESTING;
 
 	struct sigaction sa;
 	sa.sa_flags = SA_SIGINFO;
@@ -321,15 +482,16 @@ int initialisation(){
 
 	pthread_mutex_init(&mutex, NULL);
 	pthread_cond_init(&condition, NULL);
+	pthread_create(&thread_accept, NULL, thread_fn_accept, &port);
+	pthread_create(&thread_message, NULL, thread_fn_message, NULL);
 	return 0;
 }
 
 
-void *init_dsm(size_t size){
-	int val = initialisation();
+void *init_dsm(size_t size, int port){
+	int val = initialisation(port);
 	if (val == -1) return NULL;
 	if (val == -2){
-		free(pageOwner);
 		return NULL;
 	}
 
@@ -338,11 +500,10 @@ void *init_dsm(size_t size){
 }
 
 
-size_t *connect_dsm(struct sockaddr_in addr){
-	int val = initialisation();
+size_t *connect_dsm(struct sockaddr_in addr, int port){
+	int val = initialisation(port);
 	if (val == -1) return NULL;
 	if (val == -2){
-		free(pageOwner);
 		return NULL;
 	}
 
@@ -350,4 +511,54 @@ size_t *connect_dsm(struct sockaddr_in addr){
 	return NULL; // pour enlever les warning
 }
 
+int lock_dsm(void *addr, int mode, uint64_t size){
+	int val;
 
+	if ((addr < addr_dsm) || ((addr+size) > (addr_dsm+size_dsm))){
+		return -1;
+	}
+
+	pthread_mutex_lock(&mutex);
+	state = REQUESTING;
+	nb_answer = nb_sites-1;
+	access_mode_dsm = mode;
+	dsm_requested[0] = addr;
+	dsm_requested[1] = addr+size;
+
+	uint64_t offset = (addr - addr_dsm);
+	val = send_req_mutex(fd_site, nb_sites, mode, offset, size, my_clock);
+
+	pthread_cond_wait(&condition, &mutex);
+	pthread_mutex_unlock(&mutex);
+	return 0;
+}
+
+int unlock_dsm(){
+	int val;
+	int nb = wait_list[0];
+
+	pthread_mutex_lock(&mutex);
+	state = NOT_REQUESTING;
+	for (int i = 1; i < nb; i++){
+		my_clock++;
+		val = send_rep_mutex(wait_list[i], my_clock);
+		if (val < 0) return val;
+		wait_list[0] = 0;
+	}
+	pthread_mutex_unlock(&mutex);
+	return 0;
+}
+
+
+/* On pourrait peut-être faire une fonction de libération propre de tout ce qui a été ouvert
+	et cette fonction serait appelée dans finalize_dsm*/
+void finalize_dsm(){
+	// Gestion des erreurs et ce ce qui a été ouvert ou non
+	// kill des threads
+	// fermeture des filedescriptor
+	// fermeture des socket
+	// free de pageOwner
+	// unmmap dsm
+	// envoi de end avec des pages si besoin
+	// destruction threads, mutex et condition
+}

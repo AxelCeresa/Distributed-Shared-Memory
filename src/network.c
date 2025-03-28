@@ -38,7 +38,7 @@ size_t full_write(int fd, void *buf, size_t count) {
 
 
 
-int init_listen_socket(int port) {
+int init_accept_socket(int port) {
     int fd;
     struct sockaddr_in sa_server = { .sin_family = AF_INET,
                                      .sin_port = htons(port),

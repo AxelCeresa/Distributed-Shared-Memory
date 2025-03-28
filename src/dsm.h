@@ -25,18 +25,18 @@ HEADER LIBRARY
 
 
 /* Initialize a DSM of size bytes */
-void *init_dsm(size_t size);
+void *init_dsm(size_t size, int port);
 
 /* Connect to an existing DSM */
-size_t *connect_dsm(struct sockaddr_in addr);
+size_t *connect_dsm(struct sockaddr_in addr, int port);
 
 /* ask for a mutex on the memory area starting 
    at addr, of size bytes. The mode defines the
    rights on the memory area */
-void lock_dsm(void *addr, int mode, size_t size);
+int lock_dsm(void *addr, int mode, uint64_t size);
 
 /* free a previously locked memory area */
-void unlock_dsm(void *addr, size_t size);
+int unlock_dsm();
 
 /**/
 void finalize_dsm();

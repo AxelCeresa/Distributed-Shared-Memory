@@ -182,7 +182,7 @@ int send_invalidate(int* id_sites, int nb_sites, int id_page, uint64_t clock){
 	return 0;
 }
 
-// Decider si on met l'id du site actuel en parametre ou si on met -1 dans la case associee au site
+
 int send_end(int* id_sites, int nb_sites, int nb_pages, int* id_pages, char** pages, int size_page, uint64_t clock){
 	int val;
 	uint8_t message = END;
@@ -192,6 +192,9 @@ int send_end(int* id_sites, int nb_sites, int nb_pages, int* id_pages, char** pa
 		if (val < 0) return val;
 
 		val = full_write(id_sites[i], &clock, sizeof(uint64_t));
+		if (val < 0) return val;
+
+		val = full_write(id_sites[i], &nb_pages, sizeof(int));
 		if (val < 0) return val;
 
 		for (int j = 0; j < nb_pages; j++){
