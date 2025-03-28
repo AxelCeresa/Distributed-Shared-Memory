@@ -10,18 +10,11 @@ HEADER LIBRARY
 
 #include <netinet/in.h>
 
-#define MAX_USER		10
 
 // Mode
 #define MODE_READ       0
 #define MODE_WRITE      1
 
-// State
-#define REQUESTING		0
-#define NOT_REQUESTING	1
-#define IN_CS			2
-
-#define PORT_SERVER 5000
 
 
 /* Initialize a DSM of size bytes */

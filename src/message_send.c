@@ -1,7 +1,7 @@
-#include "message.h"
+#include "message_send.h"
 #include "network.h"
-#include <netinet/in.h>
-#include <stdint.h>
+
+
 
 int send_req_connection(u_long ip_addr, u_short port){
 	int fd = init_communication_socket(ip_addr, port);
