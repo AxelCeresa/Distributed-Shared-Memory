@@ -38,7 +38,6 @@ extern void* addr_dsm;
 extern uint64_t size_dsm;
 extern void* dsm_requested[2]; // part of the dsm requested
 extern uint8_t access_mode_dsm;
-extern int qm;
 
 // Riccard-Aggrawala
 extern int wait_list[MAX_USER];

@@ -14,10 +14,14 @@ static inline uint64_t max(uint64_t a, uint64_t b){
 
 /************************************Thread Message*********************************/
 
+// A faire : pouvoir modifier la poll_list dynamiquement afin d'ajouter de nouveaux fd
 void* thread_fn_message(void* arg){
 	struct pollfd poll_list[MAX_USER];
 	int retval, i;
 
+	// les trous dans fd_site (c-a-d fd_site[i] == -1 en cas de départ) ne sont pas gérés
+	// Attention aux positions qui ne seraient plus les mếmes entre l'indice dans poll_list et
+	// l'indice dans fd_site
 	for (i = 1; i < nb_sites; i++){
         poll_list[i].fd = fd_site[i];
         poll_list[i].events = POLLIN;
@@ -109,6 +113,7 @@ void* thread_fn_accept(void* arg){
 	}
 	my_fd = val;
 
+	// A faire : gestion fin et erreur
 	while(end == false){
 		fd = accept(my_fd, (struct sockaddr*) &sock, &size_sock);
 		if (fd == -1){
@@ -124,12 +129,13 @@ void* thread_fn_accept(void* arg){
 				sockaddr_list[i].sin_family = AF_INET;
 				sockaddr_list[i].sin_port = ntohs(sock.sin_port);
 				sockaddr_list[i].sin_addr.s_addr = ntohl(sock.sin_addr.s_addr);
+				break;
 			}
 		}
 
 		// Ici j'enverrai bien un message au nouveau site juste histoire de partager son horloge
 		pthread_mutex_unlock(&mutex);
 	}
-	// Histoire de différencier d'un NULL en cas de gestion d'erreurs
+	// Histoire de différencier d'un NULL en cas de gestion d'erreurs (A voir les signaux me paraissent mieux)
 	return &my_fd;
 }

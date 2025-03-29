@@ -78,12 +78,13 @@ int recv_rep_connection(int fd){
 		
 	}
 
-	// A voir le &pageOwner
+	// est-ce pageOwner ou &pageOwner
 	val = full_read(fd, pageOwner, sizeof(int)*nb_pages);
 	if (val < 0) return val;
 
 	nb_sites++;
 	fd_site[0] = -1;
+	fd_site[1] = fd;
 	// sockaddr_list[0] -> rempli par le init listen socket
 	addr_dsm = mmap(0, size_dsm, PROT_NONE, MAP_ANONYMOUS, -1, 0);
 	if (addr_dsm == MAP_FAILED){
@@ -118,11 +119,6 @@ int recv_req_mutex(int fd, uint64_t previous_clock, uint64_t received_clock){
 	val = full_read(fd, &size, sizeof(uint64_t));
 	if (val < 0) return val;
 
-	uint64_t offset_dsm_requested[2];
-	if (state == REQUESTING){
-		offset_dsm_requested[0] = (dsm_requested[0] - addr_dsm);
-
-	}
 
 	if ((state == NOT_REQUESTING) || 
 		((state == REQUESTING) && (((offset+size) < (dsm_requested[0] - addr_dsm)) || (offset > (dsm_requested[1] - addr_dsm)))) ||
@@ -200,9 +196,8 @@ int recv_rep_page(int fd){
 	val = full_read(fd, buf, SIZE_PAGE);
 	if (val < 0) return val;
 
-	memcpy(addr, buf, SIZE_PAGE);
-
 	pthread_mutex_lock(&mutex);
+	memcpy(addr, buf, SIZE_PAGE);
 	pthread_cond_signal(&condition);
 	pthread_mutex_unlock(&mutex);
 
@@ -256,6 +251,7 @@ int recv_end(int fd){
 
 	pthread_mutex_lock(&mutex);
 	
+	// Il faudrait mieux décaler tous les fd plutôt que de créer des trous (voir problème poll_list)
 	for (int i = 1; i < nb_sites; i++){
         if (fd_site[i] == fd){
             fd_site[i] = -1;

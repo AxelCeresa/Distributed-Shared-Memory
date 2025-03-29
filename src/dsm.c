@@ -23,7 +23,6 @@ void* addr_dsm;
 uint64_t size_dsm;
 void* dsm_requested[2]; // part of the dsm requested
 uint8_t access_mode_dsm;
-int qm;
 
 // Riccard-Aggrawala
 int wait_list[MAX_USER] = {};
@@ -56,7 +55,7 @@ static void handler_sig(int sig, siginfo_t *si, void *unused){
 	int id_page = ((addr - addr_dsm) / SIZE_PAGE);
 	pthread_mutex_lock(&mutex);
 	my_clock++;
-	int val = send_req_page(fd_site[pageOwner[id_page]], id_page, my_clock);
+	int val = send_req_page(pageOwner[id_page], id_page, my_clock);
 	if (val < 0) error = true;
 	pthread_cond_wait(&condition, &mutex);
 	pthread_mutex_unlock(&mutex);
@@ -110,6 +109,8 @@ size_t *connect_dsm(struct sockaddr_in addr, int port){
 	return NULL; // pour enlever les warning
 }
 
+
+// A faire : gestion appel lock_dsm sans initialisation préalable
 int lock_dsm(void *addr, int mode, uint64_t size){
 	int val;
 
@@ -132,6 +133,7 @@ int lock_dsm(void *addr, int mode, uint64_t size){
 	return 0;
 }
 
+// A faire : gestion appel unlock_dsm sans initialisation ou lock_dsm préalable
 int unlock_dsm(){
 	int val;
 	int nb = wait_list[0];
