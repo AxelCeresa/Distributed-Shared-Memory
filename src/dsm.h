@@ -18,10 +18,10 @@ HEADER LIBRARY
 
 
 /* Initialize a DSM of size bytes */
-void *init_dsm(size_t size, int port);
+void *init_dsm(char* ip, unsigned short port, size_t size);
 
 /* Connect to an existing DSM */
-size_t *connect_dsm(struct sockaddr_in addr, int port);
+void *connect_dsm(char* ip, unsigned short port);
 
 /* ask for a mutex on the memory area starting 
    at addr, of size bytes. The mode defines the

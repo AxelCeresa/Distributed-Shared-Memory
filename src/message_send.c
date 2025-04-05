@@ -1,6 +1,7 @@
 #include "message_send.h"
 #include "network.h"
-
+#include "message.h"
+#include "data_dsm.h"
 
 
 int send_req_connection(u_long ip_addr, u_short port){
@@ -8,29 +9,29 @@ int send_req_connection(u_long ip_addr, u_short port){
 	if (fd < 0){
 		return fd;
 	}
-	uint8_t message = REQ_CONNECTION;
-	int val = full_write(fd, &message, sizeof(uint8_t));
+	msg_t message = REQ_CONNECTION;
+	int val = full_write(fd, &message, sizeof(msg_t));
 	if (val < 0) return val;
 
-	uint64_t clock = 0;
-	val = full_write(fd, &clock, sizeof(uint64_t));
+	uint64_t my_clock = 0;
+	val = full_write(fd, &my_clock, sizeof(uint64_t));
 	if (val < 0) return val;
 	
 	return fd;
 }
 
 
-int send_rep_connection(int fd, uint64_t size_dsm, int nb_sites, struct sockaddr_in* ips, int nb_pages, int* owners, uint64_t clock){
+int send_rep_connection(int fd){
 	int val;
-	uint8_t message = REP_CONNECTION;
+	msg_t message = REP_CONNECTION;
 
-	val = full_write(fd, &message, sizeof(uint8_t));
+	val = full_write(fd, &message, sizeof(msg_t));
 	if (val < 0) return val;
 
-	val = full_write(fd, &clock, sizeof(uint64_t));
+	val = full_write(fd, &my_clock, sizeof(uint64_t));
 	if (val < 0) return val;
 
-	val = full_write(fd, &size_dsm, sizeof(uint64_t));
+	val = full_write(fd, &my_dsm.size, sizeof(uint64_t));
 	if (val < 0) return val;
 
 	val = full_write(fd, &nb_sites, sizeof(int));
@@ -39,8 +40,8 @@ int send_rep_connection(int fd, uint64_t size_dsm, int nb_sites, struct sockaddr
 	uint16_t port;
 	uint32_t ip;
 	for (int i = 0; i < nb_sites; i++){
-		port = htons(ips[i].sin_port);
-        ip = htonl(ips[i].sin_addr.s_addr);
+		port = htons(sockaddr_list[i].sin_port);
+        ip = htonl(sockaddr_list[i].sin_addr.s_addr);
 
 		val = full_write(fd, &port, sizeof(uint16_t));
 		if (val < 0) return val;
@@ -49,31 +50,34 @@ int send_rep_connection(int fd, uint64_t size_dsm, int nb_sites, struct sockaddr
 		if (val < 0) return val;
 	}
 
-	val = full_write(fd, owners, sizeof(int)*nb_pages);
+	val = full_write(fd, page_infos.owner, sizeof(int)*my_dsm.nb_pages);
+	if (val < 0) return val;
+
+	val = full_write(fd, page_infos.clock, sizeof(int)*my_dsm.nb_pages);
 	if (val < 0) return val;
 
 	return 0;
 }
 
 
-int send_req_mutex(int* id_sites, int nb_sites, uint8_t mode, uint64_t offset, uint64_t size, uint64_t clock){
+int send_req_mutex(uint8_t mode, uint64_t offset, uint64_t size){
 	int val;
-	uint8_t message = REQ_MUTEX;
+	msg_t message = REQ_MUTEX;
 
 	for (int i = 1; i < nb_sites; i++){
-		val = full_write(id_sites[i], &message, sizeof(uint8_t));
+		val = full_write(fd_site[i], &message, sizeof(msg_t));
 		if (val < 0) return val;
 
-		val = full_write(id_sites[i], &clock, sizeof(uint64_t));
+		val = full_write(fd_site[i], &my_clock, sizeof(uint64_t));
 		if (val < 0) return val;
 
-		val = full_write(id_sites[i], &mode, sizeof(uint8_t));
+		val = full_write(fd_site[i], &mode, sizeof(msg_t));
 		if (val < 0) return val;
 
-		val = full_write(id_sites[i], &offset, sizeof(uint64_t));
+		val = full_write(fd_site[i], &offset, sizeof(uint64_t));
 		if (val < 0) return val;
 
-		val = full_write(id_sites[i], &size, sizeof(uint64_t));
+		val = full_write(fd_site[i], &size, sizeof(uint64_t));
 		if (val < 0) return val;
 	}
 
@@ -81,28 +85,28 @@ int send_req_mutex(int* id_sites, int nb_sites, uint8_t mode, uint64_t offset, u
 }
 
 
-int send_rep_mutex(int fd, uint64_t clock){
+int send_rep_mutex(int fd){
 	int val;
-	uint8_t message = REP_MUTEX;
+	msg_t message = REP_MUTEX;
 
-	val = full_write(fd, &message, sizeof(uint8_t));
+	val = full_write(fd, &message, sizeof(msg_t));
 	if (val < 0) return val;
 
-	val = full_write(fd, &clock, sizeof(uint64_t));
+	val = full_write(fd, &my_clock, sizeof(uint64_t));
 	if (val < 0) return val;
 
 	return 0;
 }
 
 
-int send_req_page(int fd, int id_page, uint64_t clock){
+int send_req_page(int fd, int id_page){
 	int val;
-	uint8_t message = REQ_PAGE;
+	msg_t message = REQ_PAGE;
 
-	val = full_write(fd, &message, sizeof(uint8_t));
+	val = full_write(fd, &message, sizeof(msg_t));
 	if (val < 0) return val;
 
-	val = full_write(fd, &clock, sizeof(uint64_t));
+	val = full_write(fd, &my_clock, sizeof(uint64_t));
 	if (val < 0) return val;
 
 	val = full_write(fd, &id_page, sizeof(int));
@@ -112,38 +116,38 @@ int send_req_page(int fd, int id_page, uint64_t clock){
 }
 
 
-int send_rep_page(int fd, int id_page, char* page, int size_page, uint64_t clock){
+int send_rep_page(int fd, int id_page, char* page){
 	int val;
-	uint8_t message = REP_PAGE;
+	msg_t message = REP_PAGE;
 
-	val = full_write(fd, &message, sizeof(uint8_t));
+	val = full_write(fd, &message, sizeof(msg_t));
 	if (val < 0) return val;
 
-	val = full_write(fd, &clock, sizeof(uint64_t));
+	val = full_write(fd, &my_clock, sizeof(uint64_t));
 	if (val < 0) return val;
 
 	val = full_write(fd, &id_page, sizeof(int));
 	if (val < 0) return val;
 
-	val = full_write(fd, page, size_page);
+	val = full_write(fd, page, SIZE_PAGE);
 	if (val < 0) return val;	
 
 	return 0;
 }
 
 
-int send_invalidate(int* id_sites, int nb_sites, int id_page, uint64_t clock){
+int send_invalidate(int id_page){
 	int val;
-	uint8_t message = INVALIDATE;
+	msg_t message = INVALIDATE;
 
 	for (int i = 1; i < nb_sites; i++){
-		val = full_write(id_sites[i], &message, sizeof(uint8_t));
+		val = full_write(fd_site[i], &message, sizeof(msg_t));
 		if (val < 0) return val;
 
-		val = full_write(id_sites[i], &clock, sizeof(uint64_t));
+		val = full_write(fd_site[i], &my_clock, sizeof(uint64_t));
 		if (val < 0) return val;
 
-		val = full_write(id_sites[i], &id_page, sizeof(int));
+		val = full_write(fd_site[i], &id_page, sizeof(int));
 		if (val < 0) return val;
 	}
 
@@ -151,25 +155,56 @@ int send_invalidate(int* id_sites, int nb_sites, int id_page, uint64_t clock){
 }
 
 
-int send_end(int* id_sites, int nb_sites, int nb_pages, int* id_pages, char** pages, int size_page, uint64_t clock){
+int send_end(int* id_pages, char** pages){
 	int val;
-	uint8_t message = END;
+	msg_t message = END;
 
 	for (int i = 1; i < nb_sites; i++){
-		val = full_write(id_sites[i], &message, sizeof(uint8_t));
+		val = full_write(fd_site[i], &message, sizeof(msg_t));
 		if (val < 0) return val;
 
-		val = full_write(id_sites[i], &clock, sizeof(uint64_t));
+		val = full_write(fd_site[i], &my_clock, sizeof(uint64_t));
 		if (val < 0) return val;
 
-		val = full_write(id_sites[i], &nb_pages, sizeof(int));
+		val = full_write(fd_site[i], &my_dsm.nb_pages, sizeof(int));
 		if (val < 0) return val;
 
-		for (int j = 0; j < nb_pages; j++){
-			val = full_write(id_sites[i], id_pages+j, sizeof(int));
+		for (int j = 0; j < my_dsm.nb_pages; j++){
+			val = full_write(fd_site[i], id_pages+j, sizeof(int));
 			if (val < 0) return val;
 
-			val = full_write(id_sites[i], pages[j], size_page);
+			val = full_write(fd_site[i], pages[j], SIZE_PAGE);
+			if (val < 0) return val;
+		}
+	}
+
+	return 0;
+}
+
+int send_thread_poll(int fd){
+	int val;
+	msg_t message = THREAD_POLL;
+
+	val = full_write(fd, &message, sizeof(msg_t));
+	if (val < 0) return val;
+
+	val = full_write(fd, &my_clock, sizeof(uint64_t));
+	if (val < 0) return val;
+
+	return 0;
+}
+
+int send_panic(int fd_banned){
+	int val;
+	msg_t message = PANIC;
+
+	for (int i = 1; i < nb_sites; i++){
+		// Don't send back the PANIC message if received from a site
+		if (fd_banned != fd_site[i]){
+			val = full_write(fd_site[i], &message, sizeof(msg_t));
+			if (val < 0) return val;
+
+			val = full_write(fd_site[i], &my_clock, sizeof(uint64_t));
 			if (val < 0) return val;
 		}
 	}
