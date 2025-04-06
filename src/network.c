@@ -40,9 +40,11 @@ size_t full_write(int fd, void *buf, size_t count) {
 
 int init_accept_socket(int port) {
     int fd;
-    struct sockaddr_in sa_server = { .sin_family = AF_INET,
-                                     .sin_port = htons(port),
-                                     .sin_addr.s_addr = INADDR_ANY };
+    struct sockaddr_in sa_server = {
+        .sin_family = AF_INET,
+        .sin_port = htons(port),
+        .sin_addr.s_addr = INADDR_ANY
+    };
 
     if((fd = socket(AF_INET, SOCK_STREAM, 0)) < 0) {
         perror("socket");
@@ -56,6 +58,7 @@ int init_accept_socket(int port) {
     }
 
     if(listen(fd, MAX_WAITING) < 0) {
+        close(fd);
         perror("listen");
         return -1;
     }
@@ -63,7 +66,7 @@ int init_accept_socket(int port) {
     return fd;
 }
 
-int init_communication_socket(u_long ip_addr, u_short port){
+int init_communication_socket(u_long ip_addr, u_short port) {
     int fd;
     struct sockaddr_in sa_serveur = {
         .sin_family = AF_INET,
@@ -76,7 +79,7 @@ int init_communication_socket(u_long ip_addr, u_short port){
         return -1;
     }
 
-    if (connect(fd, (struct sockaddr*) &sa_serveur, sizeof(sa_serveur)) != 0){
+    if(connect(fd, (struct sockaddr*) &sa_serveur, sizeof(sa_serveur)) != 0) {
         close(fd);
         perror("connect");
         return -1;
