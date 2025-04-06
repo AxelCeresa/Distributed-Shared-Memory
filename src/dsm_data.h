@@ -1,5 +1,5 @@
-#ifndef __DATA_DSM_H__
-#define __DATA_DSM_H__
+#ifndef __DSM_DATA_H__
+#define __DSM_DATA_H__
 
 
 #include <arpa/inet.h>
@@ -55,7 +55,7 @@ extern struct _page_infos {
 extern struct _mutex {
     extern char status;                 /* Current status of the site */
 	char access_mode;                   /* Access mode : OMDE_READ or MODE_WRITE */
-	void* dsm_requested[2];             /* Bounds of the requested memory area */
+	uint64_t *dsm_requested[2];             /* Bounds of the requested memory area */
     extern int wait_list[MAX_USER];     /* List of delayed access requests (by index) */
     extern int nb_answer;               /* Number of ACK needed to access the critical section */
 
