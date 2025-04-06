@@ -1,288 +1,311 @@
-#include "message_receive.h"
-#include "network.h"
-#include "message_send.h"
-#include "data_dsm.h"
 #include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "dsm_data.h"
+#include "message_receive.h"
+#include "message_send.h"
+#include "network.h"
 
 
-// Return 1 if I'm priority, 0 if fd is priority else -1
-static inline uint8_t sockaddr_in_cmp(int fd){
-	struct sockaddr_in* a, *b;
-	a = &sockaddr_list[0];
-	for (int i = 1; i < nb_sites; i++){
-		if (fd_site[i] == fd){
-			b = &sockaddr_list[i];
+/* Compares an internet address with ourself, returns 1
+ * if we are priority, 0 otherwise */
+static inline int addr_cmp(int fd) {
+	struct sockaddr_in *other;
+
+	for(int i = 1; i < dsm.nb_sites; i++) {
+		if(dsm.fd_list[i] == fd) {
+			other = &dsm.addr_list[i];
 			break;
 		}
 	}
 
-	if ((a->sin_port < b->sin_port) || 
-		(a->sin_port == b->sin_port && a->sin_addr.s_addr < b->sin_addr.s_addr)){
-		return 1;
-	}
-	if ((a->sin_port > b->sin_port) || 
-		(a->sin_port == b->sin_port && a->sin_addr.s_addr > b->sin_addr.s_addr)){
-		return 0;
-	}
-	return -1;
+	return ((dsm.addr_list->sin_port < other->sin_port) ||
+			(dsm.addr_list->sin_port == other->sin_port && dsm.addr_list->sin_addr.s_addr <= other->sin_addr.s_addr)); 
 }
 
 
-int recv_req_connection(int fd){
-	int val;
+/* check if the mutex must stay after the clock incrementation */
+int recv_req_connection(int fd) {
+	int check;
 
-	pthread_mutex_lock(&mutex);
-	my_clock++;
-	val = send_rep_connection(fd);
-	pthread_mutex_unlock(&mutex);
+	pthread_mutex_lock(&th_mutex);
+	dsm.clock++;
+	check = send_rep_connection(fd);
+	pthread_mutex_unlock(&th_mutex);
 
-	if (val < 0) return val;
-	return 0;
+	return check;
 }
 
 
-int recv_rep_connection(int fd){
-	int val, filedesc;
+int recv_rep_connection(int fd) {
+	int check, filedesc;
 
-	pthread_mutex_lock(&mutex);
+	pthread_mutex_lock(&th_mutex);
 
 	// Fetch the size of the DSM
-	val = full_read(fd, &my_dsm.size, sizeof(uint64_t));
-	if (val < 0) return val;
+
+	check = full_read(fd, &dsm.size, sizeof(uint64_t));
+	if (check < 0) return check;
 
 	// Calculation of the number of pages
-	my_dsm.nb_pages = my_dsm.size / SIZE_PAGE;
-	my_dsm.nb_pages += ((my_dsm.size % SIZE_PAGE) > 0 ? 1 : 0);
-	page_infos.owner = (int*) malloc(sizeof(int)*my_dsm.nb_pages);
-	page_infos.clock = (int*) malloc(sizeof(int)*my_dsm.nb_pages);
+	page_infos.nb_pages = dsm.size / page_infos.PAGE_SIZE;
+	page_infos.nb_pages += ((dsm.size % page_infos.PAGE_SIZE) > 0 ? 1 : 0);
+	page_infos.owners = (int*) malloc(sizeof(int)*page_infos.nb_pages);
+	page_infos.clock = (int*) malloc(sizeof(int)*page_infos.nb_pages);
 
-	if (page_infos.owner == NULL) return -1;
+	if (page_infos.owners == NULL) return -1;
 	if (page_infos.clock == NULL) return -1;
 
 	// Fetch the number of sites
-	val = full_read(fd, &nb_sites, sizeof(int));
-	if (val < 0) return val;
+	check = full_read(fd, &dsm.nb_sites, sizeof(int));
+	if (check < 0) return check;
 
 	// Fetch the networks' id of the other sites
 	uint16_t port;
 	uint32_t ip;
-	for (int i = 0; i < nb_sites; i++){
+	for (int i = 0; i < dsm.nb_sites; i++){
 
-		val = full_read(fd, &port, sizeof(uint16_t));
-		if (val < 0) return val;
+		check = full_read(fd, &port, sizeof(uint16_t));
+		if (check < 0) return check;
 
-		val = full_read(fd, &ip, sizeof(uint32_t));
-		if (val < 0) return val;
+		check = full_read(fd, &ip, sizeof(uint32_t));
+		if (check < 0) return check;
 
-		sockaddr_list[i+1].sin_family = AF_INET;
-		sockaddr_list[i+1].sin_port = ntohs(port);
-        sockaddr_list[i+1].sin_addr.s_addr = ntohl(ip);
+		dsm.addr_list[i+1].sin_family = AF_INET;
+		dsm.addr_list[i+1].sin_port = ntohs(port);
+        dsm.addr_list[i+1].sin_addr.s_addr = ntohl(ip);
 		
 	}
 
 	// Fetch owners of pages
-	val = full_read(fd, page_infos.owner, sizeof(int)*my_dsm.nb_pages);
-	if (val < 0) return val;
+	check = full_read(fd, page_infos.owners, sizeof(int)*page_infos.nb_pages);
+	if (check < 0) return check;
 
 	// Fetch clocks of pages
-	val = full_read(fd, page_infos.clock, sizeof(int)*my_dsm.nb_pages);
-	if (val < 0) return val;
+	check = full_read(fd, page_infos.clock, sizeof(int)*page_infos.nb_pages);
+	if (check < 0) return check;
 
-	// Il faut décaler les indices reçus de 1 car la première case de de fd_sites est réservée
-	for (int i = 0; i < my_dsm.nb_pages; i++){
-		page_infos.owner[i]++;
+	// Il faut décaler les indices reçus de 1 car la première case de de dsm.fd_list est réservée
+	for (int i = 0; i < page_infos.nb_pages; i++) {
+		page_infos.owners[i]++;
 	}
 
-	nb_sites++;
-	fd_site[1] = fd;
+	dsm.nb_sites++;
+	dsm.fd_list[1] = fd;
 	
-	my_dsm.addr = mmap(0, my_dsm.size, PROT_NONE, MAP_ANONYMOUS, -1, 0);
-	if (my_dsm.addr == MAP_FAILED){
+	dsm.addr = mmap(0, dsm.size, PROT_NONE, MAP_ANONYMOUS, -1, 0);
+	if (dsm.addr == MAP_FAILED){
 		perror("mmap");
 		return -1;
 	}
 
 	// Open the communication with the other sites
-	for (int i = 2; i < nb_sites; i++){
-		filedesc = init_communication_socket(sockaddr_list[i].sin_addr.s_addr, sockaddr_list[i].sin_port);
-		if (filedesc == -1){
+	for(int i = 2; i < dsm.nb_sites; i++) {
+		filedesc = init_communication_socket(dsm.addr_list[i].sin_addr.s_addr, dsm.addr_list[i].sin_port);
+		if(filedesc == -1)
 			return -1;
-		}
-		fd_site[i] = filedesc;
+		dsm.fd_list[i] = filedesc;
 	}
 
 	// Wakeup the main thread
-	pthread_cond_signal(&condition_init);
+	pthread_cond_signal(&init_cond);
 
-	pthread_mutex_unlock(&mutex);
+	pthread_mutex_unlock(&th_mutex);
 	return 0;
 }
+
 
 // A refaire
+/*
 int recv_req_mutex(int fd, uint64_t previous_clock, uint64_t received_clock){
-	int val;
-	uint8_t mode;
-	uint64_t offset, size;
+	int check;
+	char mode;
+	uint64_t bounds[2];
 
-	val = full_read(fd, &mode, sizeof(uint8_t));
-	if (val < 0) return val;
+	check = full_read(fd, &mode, sizeof(uint8_t));
+	if (check < 0) return check;
 
-	val = full_read(fd, &offset, sizeof(uint64_t));
-	if (val < 0) return val;
+	check = full_read(fd, bounds, 2 * sizeof(uint64_t));
+	if (check < 0) return check;
 
-	val = full_read(fd, &size, sizeof(uint64_t));
-	if (val < 0) return val;
+	switch(mutex.status) {
+		case NOT_REQUESTING:
+			check = send_rep_mutex(fd);
+			break;
+
+		case REQUESTING:
 
 
-	if ((state == NOT_REQUESTING) || 
-		((state == REQUESTING) && (((offset+size) < (my_dsm.dsm_requested[0] - my_dsm.addr)) || (offset > (my_dsm.dsm_requested[1] - my_dsm.addr)))) ||
-		((state == REQUESTING) && (my_dsm.access_mode == MODE_READ) && (mode == MODE_READ)) ||
+		case IN_SC:
+
+
+	} return check;
+
+
+	if(
+		((state == REQUESTING) && (((offset+size) < (mutex.dsm_requested[0] - dsm.addr)) || (offset > (mutex.dsm_requested[1] - dsm.addr)))) ||
+		((state == REQUESTING) && (mutex.access_mode == MODE_READ) && (mode == MODE_READ)) ||
 		((state == REQUESTING) && (received_clock < previous_clock)) ||
-		((state == REQUESTING) && ((received_clock == previous_clock) && (sockaddr_in_cmp(fd) == 0)))){
-			pthread_mutex_lock(&mutex);
-			my_clock++;
-			val = send_rep_mutex(fd);
-			pthread_mutex_unlock(&mutex);
-			if (val < 0) return val;
+		((state == REQUESTING) && ((received_clock == previous_clock) && (addr_cmp(fd) == 0)))){
+			pthread_mutex_lock(&th_mutex);
+			dsm.clock++;
+			check = send_rep_mutex(fd);
+			pthread_mutex_unlock(&th_mutex);
+			if (check < 0) return check;
 	}
-	else{
-		pthread_mutex_lock(&mutex);
-		int pos = wait_list[0]++;
-		wait_list[pos] = fd;
-		pthread_mutex_unlock(&mutex);
+	else {
+		pthread_mutex_lock(&th_mutex);
+		int pos = mutex.wait_list[0]++;
+		mutex.wait_list[pos] = fd;
+		pthread_mutex_unlock(&th_mutex);
 	}
 
 	return 0;
 }
+*/
 
 /* Peut-on avoir un probleme si on envoi une demande de mutex à tous les sites
 	puis avant de recevoir cette demande, un site recoit une initialisation d'un nouveau site
 	et donc cette demande pourrait avoir une clock inférieure et pourtant elle ne sera pas prise en compte
 	pour l'accès à la section critique car le site demandeur ne connaissait pas encore son existence
 	et si ce nouveau site fait également une demande sur la même zone avec un mode opposé, je me demande
-	si l'on n'aurait pas des problèmes */
+	si l'on n'aurait pas des problèmes 
+	
+	SOLUTION COCO : quand on reçoit une nouvelle connexion et qu'on est en REQUESTING
+	on incrémente le nombre d'ack nécessaires et on lui envoie la demande de mutex en +
+	*/
 
 // Peut-être qu'un message de chaque site permettant de mettre à jour la clock du nouveau site pourrait être intéressant
-int recv_rep_mutex(int fd){
-	pthread_mutex_lock(&mutex);
-	nb_answer--;
+int recv_rep_mutex(int fd) {
+	pthread_mutex_lock(&th_mutex);
+	mutex.nb_answer--;
 
-	if (nb_answer == 0){
-		pthread_cond_signal(&condition_critical_section);
-	}
+	if(mutex.nb_answer == 0)
+		pthread_cond_signal(&mutex.wakeup);
 
-	pthread_mutex_unlock(&mutex);
+	pthread_mutex_unlock(&th_mutex);
 	return 0;
 }
 
 
-int recv_req_page(int fd){
-	int id_page, val;
-	val = full_read(fd, &id_page, sizeof(int));
-	if (val < 0) return val;
+/* If we don't own the page ? -> redirect with a new message */
+int recv_req_page(int fd) {
+	int check, id_page;
 
-	void* addr = my_dsm.addr + (id_page * SIZE_PAGE);
-	char buf[SIZE_PAGE];
-	memcpy(buf, addr, SIZE_PAGE);
+	check = full_read(fd, &id_page, sizeof(int));
+	if(check < 0) return check;
 
-	pthread_mutex_lock(&mutex);
-	my_clock++;
-	val = full_write(fd, buf, SIZE_PAGE);
-	pthread_mutex_unlock(&mutex);
-	if (val < 0) return val;
+	void *addr = dsm.addr + (id_page * page_infos.PAGE_SIZE);
+	
+	pthread_mutex_lock(&th_mutex);
+	dsm.clock++;
+	check = full_write(fd, addr, page_infos.PAGE_SIZE);
+	pthread_mutex_unlock(&th_mutex);
+	if(check < 0) return check;
 
 	return 0;
 }
 
-int recv_rep_page(int fd){
-	int id_page, val;
-	val = full_read(fd, &id_page, sizeof(int));
-	if (val < 0) return val;
 
-	void* addr = my_dsm.addr + (id_page * SIZE_PAGE);
-	val = mprotect(addr, 20, PROT_READ | PROT_WRITE);
-	if (val == -1){
+int recv_rep_page(int fd) {
+	int id_page, check;
+	check = full_read(fd, &id_page, sizeof(int));
+	if (check < 0) return check;
+
+	void *addr = dsm.addr + (id_page * page_infos.PAGE_SIZE);
+	check = mprotect(addr, 20, PROT_READ | PROT_WRITE);
+	if (check == -1){
 		perror("mprotect");
-		return val;
+		return check;
 	}
 
-	char buf[SIZE_PAGE];
-	val = full_read(fd, buf, SIZE_PAGE);
-	if (val < 0) return val;
+	char buf[page_infos.PAGE_SIZE];
+	check = full_read(fd, buf, page_infos.PAGE_SIZE);
+	if (check < 0) return check;
 
-	pthread_mutex_lock(&mutex);
-	memcpy(addr, buf, SIZE_PAGE);
-	pthread_cond_signal(&condition_page);
-	pthread_mutex_unlock(&mutex);
+	pthread_mutex_lock(&th_mutex);
+	memcpy(addr, buf, page_infos.PAGE_SIZE);
+	pthread_cond_signal(&page_cond);
+	pthread_mutex_unlock(&th_mutex);
 
 	return 0;
 }
 
 
-int recv_invalidate(int fd){
-	int id_page, val;
-	val = full_read(fd, &id_page, sizeof(int));
-	if (val < 0) return val;
+int recv_invalidate(int fd) {
+	int check, id_page, clock;
 
-	void* addr = my_dsm.addr + (id_page * SIZE_PAGE);
-	val = mprotect(addr, 20, PROT_NONE);
-	if (val == -1){
-		perror("mprotect");
-		return val;
+	check = full_read(fd, &id_page, sizeof(int));
+	if(check < 0) return check;
+
+	check = full_read(fd, &clock, sizeof(int));
+	if(check < 0) return check;
+
+	/* The owners are updated only if the page clock is greater than actual clock
+	 * this mecanism prevents errors due to the network not being causally ordered */
+	if(clock > page_infos.clock[id_page]) {
+		page_infos.clock[id_page] = clock;
+		void* addr = dsm.addr + (id_page * page_infos.PAGE_SIZE);
+		check = mprotect(addr, 20, PROT_NONE);
+		if(check == -1) {
+			perror("mprotect");
+			return check;
+		}
 	}
 
 	return 0;
 }
 
 
-int recv_end(int fd){
-	int val, nb_pages_received, id_page;
-	void* addr;
-	char page[SIZE_PAGE];
+int recv_end(int fd) {
+	int check, nb_pages_received, id_page;
+	void *addr;
+	char page[page_infos.PAGE_SIZE];
 
-	val = full_read(fd, &nb_pages_received, sizeof(int));
-	if (val < 0) return val;
+	check = full_read(fd, &nb_pages_received, sizeof(int));
+	if (check < 0) return check;
 
 	for (int i = 0; i < nb_pages_received; i++){
-		val = full_write(fd, &id_page, sizeof(int));
-		if (val < 0) return val;
+		check = full_write(fd, &id_page, sizeof(int));
+		if (check < 0) return check;
 
-		val = full_write(fd, page, SIZE_PAGE);
-		if (val < 0) return val;
+		check = full_write(fd, page, page_infos.PAGE_SIZE);
+		if (check < 0) return check;
 
-		addr = my_dsm.addr + (id_page * SIZE_PAGE);
-		val = mprotect(addr, 20, PROT_READ | PROT_WRITE);
-		if (val == -1){
+		addr = dsm.addr + (id_page * page_infos.PAGE_SIZE);
+		check = mprotect(addr, 20, PROT_READ | PROT_WRITE);
+		if (check == -1){
 			perror("mprotect");
-			return val;
+			return check;
 		}
 
-		pthread_mutex_lock(&mutex);
-		memcpy(addr, page, SIZE_PAGE);
-		page_infos.owner[id_page] = 0;
-		pthread_mutex_unlock(&mutex);
+		pthread_mutex_lock(&th_mutex);
+		memcpy(addr, page, page_infos.PAGE_SIZE);
+		page_infos.owners[id_page] = 0;
+		pthread_mutex_unlock(&th_mutex);
 	}
 
-	pthread_mutex_lock(&mutex);
+	pthread_mutex_lock(&th_mutex);
 	
 	// Decalage des fd car simplifie TOUT le code
 	bool found = false;
-	for (int i = 1; i < nb_sites; i++){
+	for (int i = 1; i < dsm.nb_sites; i++){
 		if (found == true){
-			fd_site[i-1] = fd_site[i];
-			sockaddr_list[i-1] = sockaddr_list[i];
+			dsm.fd_list[i-1] = dsm.fd_list[i];
+			dsm.addr_list[i-1] = dsm.addr_list[i];
 			continue;
 		}
-        if (fd_site[i] == fd){
+        if (dsm.fd_list[i] == fd){
             found = true;
         }
     }
-    nb_sites--;
+    dsm.nb_sites--;
 
 	// Send an update for the poll_list
-	val = send_thread_poll(pfd_thread[1]);
-	if (val < 0) return val;
+	check = send_thread_poll(th_pipe[1]);
+	if(check < 0) return check;
 
-	pthread_mutex_unlock(&mutex);
+	pthread_mutex_unlock(&th_mutex);
 	return 0;
 }

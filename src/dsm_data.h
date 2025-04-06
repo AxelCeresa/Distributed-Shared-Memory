@@ -60,13 +60,14 @@ extern struct _mutex {
     /* Shortcut to compute pages intersection */
 	unsigned int id_page_begin;         /* Index of the first page of the critical section */
 	unsigned int id_page_end;           /* Index of the last page of the critical section */
+
+    pthread_cond_t wakeup;              /* Wakeup use-thread when allowing access in CS */
 } mutex;
 
 
 /* Threads & Execution management */
 extern bool end;                    /**/
 extern pthread_mutex_t th_mutex;    /**/
-extern pthread_cond_t mutex_cond;   /**/
 extern pthread_cond_t page_cond;    /**/
 extern pthread_cond_t init_cond;    /**/
 extern int th_pipe[2];              /* Pipe file descriptor */
