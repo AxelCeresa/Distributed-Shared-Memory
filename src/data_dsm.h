@@ -1,78 +1,86 @@
 #ifndef __DATA_DSM_H__
 #define __DATA_DSM_H__
 
-#include <stdint.h>
-#include <netinet/in.h>
-#include <stdbool.h>
-#include <stdlib.h>
-#include <pthread.h>
-#include <sys/mman.h>
-#include <stdio.h>
-#include <string.h>
+
 #include <arpa/inet.h>
+#include <netinet/in.h>
+#include <pthread.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <sys/mman.h>
 
 
 #define MAX_USER		10
 
-// Mode
-#define MODE_READ	   0
-#define MODE_WRITE	  1
+/* Access Modes */
+#define MODE_READ       0
+#define MODE_WRITE      1
 
-// State
+/* Ricart-Agrawala status */
 #define REQUESTING		0
 #define NOT_REQUESTING	1
 #define IN_CS			2
 
 
-struct _dsm {
-	void* addr;				// Address of the beginning of the DSM
-	uint64_t size;		  	// The size of it
-	int nb_pages;		   	// The number of pages it takes
-	void* dsm_requested[2]; // Part of the dsm requested
-	uint8_t access_mode;	// Access mode (MODE_READ or MODE_WRITE)
-	int id_page_begin;	  	// Id of the first page of the access
-	int id_page_end;		// Id of the last page of the access
-};
-
-struct _page_infos {
-	int* owner;			 	// Index in the fd_site array of the owners of the pages
-	int* clock;			 	// Clock associated with the pages (incremented when access in MODE_WRITE)
-};
-
-struct _sig_infos {
-	bool sigint;			// Has SIGINT been received
-	bool sigusr1;		   	// Has SIGUSR1 been received
-	bool sigusr2;		   	// Has SIGUSR2 been received
-	int fd;				 	// If PANIC message received, fd of the sender
-};
+/* Local variables */
+extern uint64_t clock;      /* Local Lamport clock*/
 
 
-extern int SIZE_PAGE; // initialisation impossible statiquement
+/* Informations related to the DSM management */
+extern struct _dsm {
+	void *addr;				        /* Address pointing to the beginning of the DSM */
+	uint64_t size;		  	        /* Size of the DSM (in bytes) */
+    extern unsigned int nb_sites;   /* Number of users currently connected to the DSM */
 
-extern int pfd_thread[2];						   	// filedescriptors of the pipe
-extern uint64_t my_clock;						   	// Scalar clock
-extern struct _dsm my_dsm;		 		
-extern struct _page_infos page_infos;
-
-extern int fd_site[MAX_USER];						
-extern struct sockaddr_in sockaddr_list[MAX_USER];
-extern int nb_sites;
-extern bool end;
+    /* Informations related to the peers : { file descriptor, IP, PORT }
+     * For i > 0, fd_list[i] is the file descriptor linked to the addr_list[i] 
+     * internet address */
+    extern int fd_list[MAX_USER];
+    extern struct sockaddr_in addr_list[MAX_USER];
+} dsm;
 
 
-// Riccard-Aggrawala
-extern uint8_t state;
-extern int wait_list[MAX_USER];
-extern int nb_answer;
+/* Informations related to the pages management
+ * each array is 'page_infos.nb_pages' long */
+extern struct _page_infos {
+    int PAGE_SIZE;          /* Constant initialized during runtime */
+	int nb_pages;		   	/* Total number of memory pages concerned by the DSM */
+    int *owners;            /* Gives the index of the owner's file descriptor for each page */
+	int *clock;			 	/* Clock holding last write-access date to each page */
+} page_infos;
 
-// Threads
-extern pthread_mutex_t mutex;
-extern pthread_cond_t condition_critical_section;
-extern pthread_cond_t condition_page;
-extern pthread_cond_t condition_init;
-extern pthread_t thread_accept;
-extern pthread_t thread_message;
-extern struct _sig_infos sig_infos;
+
+/* Informations related to the mutual exclusion management
+ * based on the Ricart-Agrawala algorithm */
+extern struct _mutex {
+    extern char status;                 /* Current status of the site */
+	char access_mode;                   /* Access mode : OMDE_READ or MODE_WRITE */
+	void* dsm_requested[2];             /* Bounds of the requested memory area */
+    extern int wait_list[MAX_USER];     /* List of delayed access requests (by index) */
+    extern int nb_answer;               /* Number of ACK needed to access the critical section */
+
+    /* Shortcut to compute pages intersection */
+	unsigned int id_page_begin;         /* Index of the first page of the critical section */
+	unsigned int id_page_end;           /* Index of the last page of the critical section */
+} mutex;
+
+
+/* Threads & Execution management */
+extern bool end;                    /**/
+extern pthread_mutex_t mutex;       /**/
+extern pthread_cond_t mutex_cond;   /**/
+extern pthread_cond_t page_cond;    /**/
+extern pthread_cond_t init_cond;    /**/
+extern int th_pipe[2];              /* Pipe file descriptor */
+extern pthread_t th_accept;         /**/
+extern pthread_t th_message;        /**/
+/* Flags related to the signal transmission */
+extern struct _sig_infos {
+	bool sigint;			/* SIGINT received */
+	bool sigusr1;		   	/* SIGUSR1 received */
+	bool sigusr2;		   	/* SIGUSR2 received */
+	int fd;				 	/* PANIC message received (stores the sender's file descriptor */
+} sig_infos;
 
 
 #endif
