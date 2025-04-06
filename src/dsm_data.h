@@ -22,21 +22,19 @@
 #define IN_CS			2
 
 
-/* Local variables */
-extern uint64_t clock;      /* Local Lamport clock*/
-
-
 /* Informations related to the DSM management */
 extern struct _dsm {
 	void *addr;				        /* Address pointing to the beginning of the DSM */
 	uint64_t size;		  	        /* Size of the DSM (in bytes) */
-    extern unsigned int nb_sites;   /* Number of users currently connected to the DSM */
+    unsigned int nb_sites;          /* Number of users currently connected to the DSM */
 
     /* Informations related to the peers : { file descriptor, IP, PORT }
      * For i > 0, fd_list[i] is the file descriptor linked to the addr_list[i] 
      * internet address */
-    extern int fd_list[MAX_USER];
-    extern struct sockaddr_in addr_list[MAX_USER];
+    int fd_list[MAX_USER];
+    struct sockaddr_in addr_list[MAX_USER];
+
+    uint64_t clock;      /* Local Lamport clock*/
 } dsm;
 
 
@@ -53,11 +51,11 @@ extern struct _page_infos {
 /* Informations related to the mutual exclusion management
  * based on the Ricart-Agrawala algorithm */
 extern struct _mutex {
-    extern char status;                 /* Current status of the site */
+    char status;                        /* Current status of the site */
 	char access_mode;                   /* Access mode : OMDE_READ or MODE_WRITE */
-	uint64_t *dsm_requested[2];             /* Bounds of the requested memory area */
-    extern int wait_list[MAX_USER];     /* List of delayed access requests (by index) */
-    extern int nb_answer;               /* Number of ACK needed to access the critical section */
+	uint64_t *dsm_requested[2];         /* Bounds of the requested memory area */
+    int wait_list[MAX_USER];            /* List of delayed access requests (by index) */
+    int nb_answer;                      /* Number of ACK needed to access the critical section */
 
     /* Shortcut to compute pages intersection */
 	unsigned int id_page_begin;         /* Index of the first page of the critical section */
@@ -67,7 +65,7 @@ extern struct _mutex {
 
 /* Threads & Execution management */
 extern bool end;                    /**/
-extern pthread_mutex_t mutex;       /**/
+extern pthread_mutex_t th_mutex;    /**/
 extern pthread_cond_t mutex_cond;   /**/
 extern pthread_cond_t page_cond;    /**/
 extern pthread_cond_t init_cond;    /**/
