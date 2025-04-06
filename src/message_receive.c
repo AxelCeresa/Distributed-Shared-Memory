@@ -38,28 +38,33 @@ int recv_req_connection(int fd) {
 }
 
 
+
+// MUST CHECK HOW THE OWNERS ARE SENT
 int recv_rep_connection(int fd) {
 	int check, filedesc;
 
 	pthread_mutex_lock(&th_mutex);
 
-	// Fetch the size of the DSM
-
 	check = full_read(fd, &dsm.size, sizeof(uint64_t));
 	if (check < 0) return check;
 
-	// Calculation of the number of pages
+	check = full_read(fd, &dsm.nb_sites, sizeof(int));
+	if(check < 0) return check;
+
+	/* Compute the total number of pages in the DSM */
+
+	/* ERROR : if the addr start in end of a page, and if the memory is not divisible by PAGE_SIZE, 
+	   we can end up with 2 pages more not only one */
 	page_infos.nb_pages = dsm.size / page_infos.PAGE_SIZE;
 	page_infos.nb_pages += ((dsm.size % page_infos.PAGE_SIZE) > 0 ? 1 : 0);
-	page_infos.owners = (int*) malloc(sizeof(int)*page_infos.nb_pages);
-	page_infos.clock = (int*) malloc(sizeof(int)*page_infos.nb_pages);
+	page_infos.owners = malloc(sizeof(int) * page_infos.nb_pages);
+	page_infos.clock = malloc(sizeof(int) * page_infos.nb_pages);
 
-	if (page_infos.owners == NULL) return -1;
-	if (page_infos.clock == NULL) return -1;
-
-	// Fetch the number of sites
-	check = full_read(fd, &dsm.nb_sites, sizeof(int));
-	if (check < 0) return check;
+	if(page_infos.owners == NULL || page_infos.clock == NULL) {
+		free(page_infos.owners);
+		free(page_infos.clock);
+		return -1;
+	}
 
 	// Fetch the networks' id of the other sites
 	uint16_t port;
@@ -208,6 +213,7 @@ int recv_req_page(int fd) {
 }
 
 
+// TO CHANGE, the rights are not good
 int recv_rep_page(int fd) {
 	int id_page, check;
 	check = full_read(fd, &id_page, sizeof(int));
@@ -220,16 +226,12 @@ int recv_rep_page(int fd) {
 		return check;
 	}
 
-	char buf[page_infos.PAGE_SIZE];
-	check = full_read(fd, buf, page_infos.PAGE_SIZE);
-	if (check < 0) return check;
-
 	pthread_mutex_lock(&th_mutex);
-	memcpy(addr, buf, page_infos.PAGE_SIZE);
+	check = full_read(fd, addr, page_infos.PAGE_SIZE);
 	pthread_cond_signal(&page_cond);
 	pthread_mutex_unlock(&th_mutex);
 
-	return 0;
+	return check;
 }
 
 
