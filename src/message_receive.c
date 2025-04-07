@@ -29,10 +29,10 @@ static inline int addr_cmp(int fd) {
 int recv_req_connection(int fd) {
 	int check;
 
-	pthread_mutex_lock(&th_mutex);
+	pthread_mutex_lock(&(threads.mutex));
 	dsm.clock++;
 	check = send_rep_connection(fd);
-	pthread_mutex_unlock(&th_mutex);
+	pthread_mutex_unlock(&(threads.mutex));
 
 	return check;
 }
@@ -43,7 +43,7 @@ int recv_req_connection(int fd) {
 int recv_rep_connection(int fd) {
 	int check, filedesc;
 
-	pthread_mutex_lock(&th_mutex);
+	pthread_mutex_lock(&(threads.mutex));
 
 	check = full_read(fd, &dsm.size, sizeof(uint64_t));
 	if (check < 0) return check;
@@ -114,9 +114,9 @@ int recv_rep_connection(int fd) {
 	}
 
 	// Wakeup the main thread
-	pthread_cond_signal(&init_cond);
+	pthread_cond_signal(&(threads.init_cond));
 
-	pthread_mutex_unlock(&th_mutex);
+	pthread_mutex_unlock(&(threads.mutex));
 	return 0;
 }
 
@@ -153,17 +153,17 @@ int recv_req_mutex(int fd, uint64_t previous_clock, uint64_t received_clock){
 		((state == REQUESTING) && (mutex.access_mode == MODE_READ) && (mode == MODE_READ)) ||
 		((state == REQUESTING) && (received_clock < previous_clock)) ||
 		((state == REQUESTING) && ((received_clock == previous_clock) && (addr_cmp(fd) == 0)))){
-			pthread_mutex_lock(&th_mutex);
+			pthread_mutex_lock(&(threads.mutex));
 			dsm.clock++;
 			check = send_rep_mutex(fd);
-			pthread_mutex_unlock(&th_mutex);
+			pthread_mutex_unlock(&(threads.mutex));
 			if (check < 0) return check;
 	}
 	else {
-		pthread_mutex_lock(&th_mutex);
+		pthread_mutex_lock(&(threads.mutex));
 		int pos = mutex.wait_list[0]++;
 		mutex.wait_list[pos] = fd;
-		pthread_mutex_unlock(&th_mutex);
+		pthread_mutex_unlock(&(threads.mutex));
 	}
 
 	return 0;
@@ -183,13 +183,13 @@ int recv_req_mutex(int fd, uint64_t previous_clock, uint64_t received_clock){
 
 // Peut-être qu'un message de chaque site permettant de mettre à jour la clock du nouveau site pourrait être intéressant
 int recv_rep_mutex(int fd) {
-	pthread_mutex_lock(&th_mutex);
-	mutex.nb_answer--;
+	pthread_mutex_lock(&(threads.mutex));
+	dsm_mutex.nb_answer--;
 
-	if(mutex.nb_answer == 0)
-		pthread_cond_signal(&mutex.wakeup);
+	if(dsm_mutex.nb_answer == 0)
+		pthread_cond_signal(&(dsm_mutex.access_cond));
 
-	pthread_mutex_unlock(&th_mutex);
+	pthread_mutex_unlock(&(threads.mutex));
 	return 0;
 }
 
@@ -202,18 +202,17 @@ int recv_req_page(int fd) {
 	if(check < 0) return check;
 
 	void *addr = dsm.addr + (id_page * page_infos.PAGE_SIZE);
-	
-	pthread_mutex_lock(&th_mutex);
+
+	pthread_mutex_lock(&(threads.mutex));
 	dsm.clock++;
 	check = full_write(fd, addr, page_infos.PAGE_SIZE);
-	pthread_mutex_unlock(&th_mutex);
+	pthread_mutex_unlock(&(threads.mutex));
 	if(check < 0) return check;
 
 	return 0;
 }
 
 
-// TO CHANGE, the rights are not good
 int recv_rep_page(int fd) {
 	int id_page, check;
 	check = full_read(fd, &id_page, sizeof(int));
@@ -226,10 +225,10 @@ int recv_rep_page(int fd) {
 		return check;
 	}
 
-	pthread_mutex_lock(&th_mutex);
+	pthread_mutex_lock(&(threads.mutex));
 	check = full_read(fd, addr, page_infos.PAGE_SIZE);
-	pthread_cond_signal(&page_cond);
-	pthread_mutex_unlock(&th_mutex);
+	pthread_cond_signal(&(page_infos.page_cond));
+	pthread_mutex_unlock(&(threads.mutex));
 
 	return check;
 }
@@ -282,13 +281,13 @@ int recv_end(int fd) {
 			return check;
 		}
 
-		pthread_mutex_lock(&th_mutex);
+		pthread_mutex_lock(&(threads.mutex));
 		memcpy(addr, page, page_infos.PAGE_SIZE);
 		page_infos.owners[id_page] = 0;
-		pthread_mutex_unlock(&th_mutex);
+		pthread_mutex_unlock(&(threads.mutex));
 	}
 
-	pthread_mutex_lock(&th_mutex);
+	pthread_mutex_lock(&(threads.mutex));
 	
 	// Decalage des fd car simplifie TOUT le code
 	bool found = false;
@@ -305,9 +304,9 @@ int recv_end(int fd) {
     dsm.nb_sites--;
 
 	// Send an update for the poll_list
-	check = send_thread_poll(th_pipe[1]);
+	check = send_thread_poll(threads.pipe[1]);
 	if(check < 0) return check;
 
-	pthread_mutex_unlock(&th_mutex);
+	pthread_mutex_unlock(&(threads.mutex));
 	return 0;
 }
