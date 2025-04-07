@@ -41,10 +41,11 @@ extern struct _dsm {
 /* Informations related to the pages management
  * each array is 'page_infos.nb_pages' long */
 extern struct _page_infos {
-    int PAGE_SIZE;          /* Constant initialized during runtime */
-	int nb_pages;		   	/* Total number of memory pages concerned by the DSM */
-    int *owners;            /* Gives the index of the owner's file descriptor for each page */
-	int *clock;			 	/* Clock holding last write-access date to each page */
+    int PAGE_SIZE;              /* Constant initialized during runtime */
+	int nb_pages;		   	    /* Total number of memory pages concerned by the DSM */
+    int *owners;                /* Gives the index of the owner's file descriptor for each page */
+	int *clock;			 	    /* Clock holding last write-access date to each page */
+    pthread_cond_t page_cond;   /* Wait the sending of a foreign page */
 } page_infos;
 
 
@@ -61,18 +62,20 @@ extern struct _mutex {
 	unsigned int id_page_begin;         /* Index of the first page of the critical section */
 	unsigned int id_page_end;           /* Index of the last page of the critical section */
 
-    pthread_cond_t wakeup;              /* Wakeup use-thread when allowing access in CS */
-} mutex;
+    pthread_cond_t access_cond;         /* Wakeup use-thread when allowing access in CS */
+} dsm_mutex;
 
 
 /* Threads & Execution management */
-extern bool end;                    /**/
-extern pthread_mutex_t th_mutex;    /**/
-extern pthread_cond_t page_cond;    /**/
-extern pthread_cond_t init_cond;    /**/
-extern int th_pipe[2];              /* Pipe file descriptor */
-extern pthread_t th_accept;         /**/
-extern pthread_t th_message;        /**/
+extern struct _threads {
+    pthread_t accept;           /* Thread dedicated to the reception of new peers */
+    pthread_t message;          /* Thread dedicated to the reception of messages */
+    pthread_mutex_t mutex;      /* Multi-thread lock for global variables */
+    pthread_cond_t init_cond;   /* --- */
+    int pipe[2];                /* Pipe file descriptor */
+} threads;
+
+
 /* Flags related to the signal transmission */
 extern struct _sig_infos {
 	bool sigint;			/* SIGINT received */
@@ -80,6 +83,9 @@ extern struct _sig_infos {
 	bool sigusr2;		   	/* SIGUSR2 received */
 	int fd;				 	/* PANIC message received (stores the sender's file descriptor */
 } sig_infos;
+
+
+extern bool end;    /* --- */
 
 
 #endif

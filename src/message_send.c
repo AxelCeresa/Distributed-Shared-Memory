@@ -65,10 +65,10 @@ int send_req_mutex() {
 		check = send_header(dsm.fd_list[i], REQ_MUTEX);
 		if(check < 0) return check;
 
-		check = full_write(dsm.fd_list[i], &(mutex.access_mode), sizeof(char));
+		check = full_write(dsm.fd_list[i], &(dsm_mutex.access_mode), sizeof(char));
 		if (check < 0) return check;
 
-		check = full_write(dsm.fd_list[i], mutex.dsm_requested, 2 * sizeof(uint64_t));
+		check = full_write(dsm.fd_list[i], dsm_mutex.dsm_requested, 2 * sizeof(uint64_t));
 		if (check < 0) return check;
 	}
 
