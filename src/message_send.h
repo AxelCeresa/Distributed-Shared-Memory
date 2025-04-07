@@ -8,14 +8,14 @@
 
 
 /* NETWORK messages */
-int send_req_connection(u_long ip_addr, u_short port);
+int send_req_connection(int fd);
 int send_rep_connection(int fd);
 /* MUTEX messages */
 int send_req_mutex();
 int send_rep_mutex(int fd);
 /* PAGES messages */
 int send_req_page(int fd, int id_page);
-int send_rep_page(int fd, int id_page, char* page);
+int send_rep_page(int fd, int id_page);
 int send_invalidate(int id_page);
 /* CONTROL messages */
 int send_end(int* id_pages, char** pages);

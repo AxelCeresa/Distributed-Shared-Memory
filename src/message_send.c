@@ -17,16 +17,8 @@ static inline int send_header(msg_t msg, int fd) {
 }
 
 
-int send_req_connection(u_long ip_addr, u_short port) {
-	int fd, check;
-
-	fd = init_communication_socket(ip_addr, port);
-	if(fd < 0) return fd;
-
-	check = send_header(fd, REQ_CONNECTION);
-	if(check < 0) return check;
-
-	return fd;
+int send_req_connection(int fd) {
+	return send_header(fd, REQ_CONNECTION);
 }
 
 
@@ -64,7 +56,8 @@ int send_rep_connection(int fd) {
 	return 0;
 }
 
-
+/* a changer, vu qu'on peut demander un req mutex a une personne cible
+ * si la personne vient de se rajouter */
 int send_req_mutex() {
 	int check;
 
@@ -101,8 +94,9 @@ int send_req_page(int fd, int id_page) {
 }
 
 
-int send_rep_page(int fd, int id_page, char *page) {
+int send_rep_page(int fd, int id_page) {
 	int check;
+	void *addr = dsm.addr + (id_page * page_infos.PAGE_SIZE);
 
 	check = send_header(fd, REP_PAGE);
 	if(check < 0) return check;
@@ -110,14 +104,14 @@ int send_rep_page(int fd, int id_page, char *page) {
 	check = full_write(fd, &id_page, sizeof(int));
 	if (check < 0) return check;
 
-	check = full_write(fd, page, page_infos.PAGE_SIZE);
+	check = full_write(fd, addr, page_infos.PAGE_SIZE);
 	if (check < 0) return check;
 
 	return 0;
 }
 
 
-int send_invalidate(int id_page){
+int send_invalidate(int id_page) {
 	int check;
 
 	for(int i = 1; i < dsm.nb_sites; i++) {
