@@ -5,22 +5,25 @@
 typedef char msg_t;
 
 
+/* Shortcut to check the correctness of the msg tag ;
+ * Should always refer to the message with the higher
+ * tag-value */
 #define MAX_MSG_T PANIC
+
 /* NETWORK messages */
 #define REQ_CONNECTION  1
-#define NEW_SITE        2
-#define REP_CONNECTION  3
+#define REP_CONNECTION  2
 /* MUTEX messages */
-#define REQ_MUTEX       4
-#define REP_MUTEX       5
+#define REQ_MUTEX       3
+#define REP_MUTEX       4
 /* PAGES messages */
-#define REQ_PAGE        6
-#define REP_PAGE        7
-#define INVALIDATE      8
+#define REQ_PAGE        5
+#define REP_PAGE        6
+#define INVALIDATE      7
 /* CONTROL messages */
-#define END             9
-#define THREAD_POLL     10
-#define PANIC           11
+#define END             8
+#define THREAD_POLL     9
+#define PANIC           10
 
 
 #endif
