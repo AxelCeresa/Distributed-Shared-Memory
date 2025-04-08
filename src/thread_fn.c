@@ -3,7 +3,7 @@
 #include <pthread.h>
 #include <signal.h>
 #include <unistd.h>
-#include "data_dsm.h"
+#include "dsm_data.h"
 #include "message.h"
 #include "message_send.h"
 #include "message_receive.h"

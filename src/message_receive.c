@@ -194,7 +194,6 @@ int recv_rep_mutex(int fd) {
 }
 
 
-/* If we don't own the page ? -> redirect with a new message */
 int recv_req_page(int fd) {
 	int check, id_page;
 
