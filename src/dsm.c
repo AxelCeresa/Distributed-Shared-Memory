@@ -1,51 +1,43 @@
 /* Library + handler & page management */
-#include "dsm.h"
-#include "data_dsm.h"
-#include "message_send.h"
-#include "thread_fn.h"
 #include <bits/pthreadtypes.h>
 #include <pthread.h>
+#include <signal.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <unistd.h>
-#include <signal.h>
+#include "dsm.h"
+#include "dsm_data.h"
+#include "message_send.h"
+#include "thread_fn.h"
 
-/*********************************GLOBAL VARIABLES************************************/
 
-int SIZE_PAGE; // initialisation impossible statiquement
+/*******************************************************************************
+								Global Structures
+*******************************************************************************/
 
-int pfd_thread[2];
-uint64_t my_clock;
-struct _dsm my_dsm;
+struct _dsm dsm;
 struct _page_infos page_infos;
-int fd_site[MAX_USER];
-struct sockaddr_in sockaddr_list[MAX_USER];
-int nb_sites;
-bool end = false;
-
-// Riccard-Aggrawala
-uint8_t state;
-int wait_list[MAX_USER] = {0};
-int nb_answer;
-
-pthread_mutex_t mutex;
-pthread_cond_t condition_critical_section;
-pthread_cond_t condition_page;
-pthread_cond_t condition_init;
-pthread_t thread_accept;
-pthread_t thread_message;
+struct _mutex dsm_mutex;
+struct _threads threads;
 struct _sig_infos sig_infos = {false, false, false, -1};
 
+bool end = false;
+
+/*******************************************************************************
+							SIGSEGV & SIGINT Handlers
+*******************************************************************************/
 
 
-/************************************Signals' Handler********************************/
+// Verifier l'interaction avec les lock - unlock
 
-// VErifier l'interaction avec les lock - unlock 
+/* This handler is used to ask*/
+/* REGARDER AVEC LES SEND PAGE ET LES LOCK DE DSM POUR SAVOIR QUI FAIT QUOI */
 static void handler_sigsegv(int sig, siginfo_t *si, void *unused){
-	void* addr = si->si_addr;
+	void *addr = si->si_addr;
 
 	// si end == true on peut aussi lever un SIGKILL
-	if ((addr < my_dsm.dsm_requested[0]) || (addr > my_dsm.dsm_requested[1]) || (end == true)){
+	/* This checks if the SIGSEGV is from the DSM */
+	if((addr < my_dsm.dsm_requested[0]) || (addr > my_dsm.dsm_requested[1]) || (end == true)) {
 		// Throw a new SIGSEGV
 		struct sigaction sa;
 		sa.sa_flags = 0;
@@ -60,11 +52,13 @@ static void handler_sigsegv(int sig, siginfo_t *si, void *unused){
 	int id_page = ((addr - my_dsm.addr) / SIZE_PAGE);
 	pthread_mutex_lock(&mutex);
 	my_clock++;
-	int val = send_req_page(fd_site[page_infos.owner[id_page]], id_page);
-	if (val < 0) end = true;
-	pthread_cond_wait(&condition_page, &mutex);
+	int check = send_req_page(fd_site[page_infos.owner[id_page]], id_page);
+	if (check < 0) end = true;
 
-	// set the page owner
+	/* Wait for the page */
+	pthread_cond_wait(&(page_infos.page_cond), &(threads.mutex));
+
+	/*  */
 	if (my_dsm.access_mode == MODE_WRITE){
 		for (int i = my_dsm.id_page_begin; i <= my_dsm.id_page_end; i++){
 			page_infos.owner[i] = 0;
@@ -74,49 +68,40 @@ static void handler_sigsegv(int sig, siginfo_t *si, void *unused){
 }
 
 
-static void handler_sigint(int sig){
+static void handler_sigint(int sig) {
 	end = true;
 }
 
-/********************************UTILITARIES FUNCTIONS*****************************/
 
-static int initialisation(char* ip, unsigned short port){
-	int val;
-	
-	state = NOT_REQUESTING;
-	my_clock = 0;
-	nb_sites = 1;
+/*******************************************************************************
+						Structures initialization & cleanup
+*******************************************************************************/
 
-	// Network
+static int initialisation(char *ip, unsigned short port) {
+	int check;
 	struct in_addr inaddr;
-	val = inet_aton(ip, &inaddr);
-	if (val == 0){
-		return -3;
-	}
-	// A mettre sous format reseau ou non
+
+
+	/* Get the inet address from string */
+	check = inet_aton(ip, &inaddr);
+	if(check == 0) return -3;
+
+	/* Check the network format */
 	sockaddr_list[0].sin_family = AF_INET;
 	sockaddr_list[0].sin_port = port;
 	sockaddr_list[0].sin_addr = inaddr;
 
 
-	// Implementation of the SIGSEGV's handler
+	/* put SIGSEGV handler */
 	struct sigaction sa = {0};
 	sa.sa_flags = SA_SIGINFO;
 	sigfillset(&sa.sa_mask); // A verifier
 	sa.sa_sigaction = handler_sigsegv;
-	if (sigaction(SIGSEGV, &sa, NULL) == -1){
+	if(sigaction(SIGSEGV, &sa, NULL) == -1) {
 		perror("sigaction");
 		return -2;
 	}
 
-	// Communication between threads
-	val = pipe(pfd_thread);
-	if (val == -1){
-		perror("pipe");
-		return -1;
-	}
-
-	// Block SIGINT, SIGUSR1, SIGUSR2 and SIGSEGV for all threads
 	sigset_t signal_set;
     sigemptyset(&signal_set);
     sigaddset(&signal_set, SIGINT);
@@ -125,26 +110,7 @@ static int initialisation(char* ip, unsigned short port){
 	sigaddset(&signal_set, SIGSEGV);
     pthread_sigmask(SIG_BLOCK, &signal_set, NULL);
 
-
-	// Creation of the threads' ressources
-	pthread_mutex_init(&mutex, NULL);
-	pthread_cond_init(&condition_init, NULL);
-	pthread_cond_init(&condition_critical_section, NULL);
-	pthread_cond_init(&condition_page, NULL);
-
-	// Creation of the threads
-	val = pthread_create(&thread_accept, NULL, thread_fn_accept, &port);
-	if (val != 0){
-		perror("pthread_create");
-		return val;
-	}
-	val = pthread_create(&thread_message, NULL, thread_fn_message, NULL);
-	if (val != 0){
-		perror("pthread_create");
-		return val;
-	}
-
-	// Implementation of the SIGINT's handler
+	/* put SIGINT handler */
     sa.sa_handler = handler_sigint;
 	sa.sa_flags = 0;
 	if (sigaction(SIGINT, &sa, NULL) == -1){
@@ -153,10 +119,47 @@ static int initialisation(char* ip, unsigned short port){
 	}
 
     // Unmask SIGINT and SIGSEGV in the principal thread
+	/* pourquoi tu masques puis demasques ? */
 	sigemptyset(&signal_set);
     sigaddset(&signal_set, SIGINT);
 	sigaddset(&signal_set, SIGSEGV);
     pthread_sigmask(SIG_UNBLOCK, &signal_set, NULL);
+
+	// Communication between threads
+	check = pipe(pfd_thread);
+	if(check == -1) {
+		perror("pipe");
+		return -1;
+	}
+
+
+	/* Initialization of struct _dsm dsm */
+	dsm.clock = 0;
+	dsm.nb_sites = 1;
+
+
+	dsm_mutex.status = NOT_REQUESTING;
+
+
+
+	pthread_mutex_init(&mutex, NULL);
+	pthread_cond_init(&condition_init, NULL);
+	pthread_cond_init(&condition_critical_section, NULL);
+	pthread_cond_init(&condition_page, NULL);
+
+	// Creation of the threads
+	check = pthread_create(&thread_accept, NULL, thread_fn_accept, &port);
+	if(check != 0) {
+		perror("pthread_create");
+		return check;
+	}
+	check = pthread_create(&thread_message, NULL, thread_fn_message, NULL);
+	if(check != 0) {
+		perror("pthread_create");
+		return check;
+	}
+
+
 
 	return 0;
 }
@@ -193,7 +196,7 @@ static void clean(bool panic, int fd_banned){
 	pthread_cond_destroy(&condition_init);
 
 	// close sockets and filedescriptors
-	for (i = 0; i < nb_sites; i++){
+	for(i = 0; i < nb_sites; i++) {
 		shutdown(fd_site[i], SHUT_RDWR);
 		close(fd_site[i]);
 	}
@@ -208,10 +211,13 @@ static void clean(bool panic, int fd_banned){
 
 
 
-/**************************************DSM API**************************************/
+/*******************************************************************************
+							DSM API (defined in dsm.h)
+*******************************************************************************/
 
-// Voir page qui n'appartient à personne
-void *init_dsm(char* ip, unsigned short port, size_t size){
+
+// Voir page qui n'appartient à personne -> COCO : on doit mettre à -1
+void *init_dsm(char *ip, unsigned short port, size_t size){
 	SIZE_PAGE = getpagesize();
 
 	// my_dsm initialisation
@@ -243,8 +249,8 @@ void *init_dsm(char* ip, unsigned short port, size_t size){
 		page_infos.clock[i] = 0;
 	}
 
-	int val = initialisation(ip, port);
-	if (val != 0){
+	int check = initialisation(ip, port);
+	if(check != 0) {
 		clean(true, sig_infos.fd);
 		return NULL;
 	}
@@ -256,14 +262,14 @@ void *init_dsm(char* ip, unsigned short port, size_t size){
 void *connect_dsm(char* ip, unsigned short port){
 	SIZE_PAGE = getpagesize();
 
-	int val = initialisation(ip, port);
-	if (val != 0){
+	int check = initialisation(ip, port);
+	if (check != 0){
 		return NULL;
 	}
 
 	pthread_mutex_lock(&mutex);
-	int fd = send_req_connection(sockaddr_list[0].sin_addr.s_addr, port);
-	if (fd < 0){
+	int fd = init_communication_socket(dsm.addr_list[0].sin_addr.s_addr, port);
+	if(fd < 0 || send_req_connection(fd) < 0) {
 		clean(true, sig_infos.fd);
 		pthread_mutex_unlock(&mutex);
 		return NULL;
@@ -283,8 +289,8 @@ void *connect_dsm(char* ip, unsigned short port){
 
 
 // A faire : gestion appel lock_dsm sans initialisation préalable
-int lock_dsm(void *addr, int mode, uint64_t size){
-	int val;
+int lock_dsm(void *addr, char mode, uint64_t size){
+	int check;
 
 	// check if end
 	if (end == true){
@@ -296,7 +302,7 @@ int lock_dsm(void *addr, int mode, uint64_t size){
 		return -1;
 	}
 
-	pthread_mutex_lock(&mutex);
+	pthread_mutex_lock(&th_mutex);
 	state = REQUESTING;
 	nb_answer = nb_sites-1;
 	my_dsm.access_mode = mode;
@@ -304,16 +310,16 @@ int lock_dsm(void *addr, int mode, uint64_t size){
 	my_dsm.dsm_requested[1] = addr+size;
 
 	uint64_t offset = (addr - my_dsm.addr);
-	val = send_req_mutex(mode, offset, size);
-	if (val < 0){
+	check = send_req_mutex(mode, offset, size);
+	if (check < 0){
 		pthread_mutex_unlock(&mutex);
 		clean(true, sig_infos.fd);
-		return val;
+		return check;
 	}
 
-	pthread_cond_wait(&condition_critical_section, &mutex);
+	pthread_cond_wait(&mutex.wakeup, &th_mutex);
 
-	state = IN_CS;
+	mutex.status = IN_CS;
 	// Set the clock of the reserved pages
 	if (mode == MODE_WRITE){
 		my_dsm.id_page_begin = (addr - my_dsm.addr) / SIZE_PAGE;
@@ -323,13 +329,14 @@ int lock_dsm(void *addr, int mode, uint64_t size){
 		}
 	}
 
-	pthread_mutex_unlock(&mutex);
+	pthread_mutex_unlock(&th_mutex);
 	return 0;
 }
 
 // A faire : gestion appel unlock_dsm sans initialisation ou lock_dsm préalable
-int unlock_dsm(){
-	int val;
+int unlock_dsm() {
+	if(mutex.status != IN_CS)
+	int check;
 	int nb = wait_list[0];
 
 	// check if end
@@ -338,23 +345,23 @@ int unlock_dsm(){
 		exit(1);
 	}
 
-	pthread_mutex_lock(&mutex);
-	state = NOT_REQUESTING;
+	pthread_mutex_lock(&th_mutex);
+	mutex.status = NOT_REQUESTING;
 	for (int i = 1; i < nb; i++){
 		my_clock++;
-		val = send_rep_mutex(wait_list[i]);
-		if (val < 0) return val;
+		check = send_rep_mutex(mutex.wait_list[i]);
+		if(check < 0) return check;
 		wait_list[0] = 0;
 	}
-	pthread_mutex_unlock(&mutex);
+	pthread_mutex_unlock(&th_mutex);
 	return 0;
 }
 
 
-void finalize_dsm(){
+void finalize_dsm() {
 
 	// check if end
-	if (end == true){
+	if(end == true ) {
 		clean(true, sig_infos.fd);
 		exit(1);
 	}
