@@ -3,7 +3,8 @@
 #include "network.h"
 
 
-/* Send the message TAG and the clock */
+/* Send the message TAG and the clock
+ * header used in most of the following functions */
 static inline int send_header(msg_t msg, int fd) {
 	int check;
 
@@ -17,11 +18,22 @@ static inline int send_header(msg_t msg, int fd) {
 }
 
 
+/*******************************************************************************
+								NETWORK MESSAGES
+*******************************************************************************/
+
+
+/* Connect to the specified site :
+ * called only in connect_dsm() */
 int send_req_connection(int fd) {
 	return send_header(fd, REQ_CONNECTION);
 }
 
 
+/* TODO : check the validity of the sent data if an invalidation 
+   is pending during the send, find a solution */
+/* Allow a new site in the network :
+ * called only in recv_req_connection() */
 int send_rep_connection(int fd) {
 	int check;
 	uint16_t port;
@@ -47,6 +59,10 @@ int send_rep_connection(int fd) {
 		if (check < 0) return check;
 	}
 
+	/* read(ack) : find another solution because we need to leave the function */
+	/* write(ack) : idem */
+
+
 	check = full_write(fd, page_infos.owners, sizeof(int) * page_infos.nb_pages);
 	if (check < 0) return check;
 
@@ -56,31 +72,44 @@ int send_rep_connection(int fd) {
 	return 0;
 }
 
-/* a changer, vu qu'on peut demander un req mutex a une personne cible
- * si la personne vient de se rajouter */
-int send_req_mutex() {
+
+/*******************************************************************************
+								MUTEX MESSAGES
+*******************************************************************************/
+
+
+/* Send a mutex request :
+ * called only in lock_dsm() and thread_fn_accept() */
+int send_req_mutex(int fd) {
 	int check;
 
-	for(int i = 1; i < dsm.nb_sites; i++) {
-		check = send_header(dsm.fd_list[i], REQ_MUTEX);
-		if(check < 0) return check;
+	check = send_header(fd, REQ_MUTEX);
+	if(check < 0) return check;
 
-		check = full_write(dsm.fd_list[i], &(dsm_mutex.access_mode), sizeof(char));
-		if (check < 0) return check;
+	check = full_write(fd, &dsm_mutex.access_mode, sizeof(char));
+	if (check < 0) return check;
 
-		check = full_write(dsm.fd_list[i], dsm_mutex.dsm_requested, 2 * sizeof(uint64_t));
-		if (check < 0) return check;
-	}
+	check = full_write(fd, dsm_mutex.dsm_requested, 2 * sizeof(uint64_t));
+	if (check < 0) return check;
 
 	return 0;
 }
 
 
+/* Send an ack to a pending mutex request from the network :
+ * called only in unlock_dsm() and recv_req_mutex()*/
 int send_rep_mutex(int fd) {
 	return send_header(fd, REP_MUTEX);
 }
 
 
+/*******************************************************************************
+								PAGE MESSAGES
+*******************************************************************************/
+
+
+/* Send a page request if the page is not accessible
+ * called only in handler_sigsegv() */
 int send_req_page(int fd, int id_page) {
 	int check;
 
@@ -94,6 +123,8 @@ int send_req_page(int fd, int id_page) {
 }
 
 
+/* Send the content of a page :
+ * Called only in recv_req_page() */
 int send_rep_page(int fd, int id_page) {
 	int check;
 	void *addr = dsm.addr + (id_page * page_infos.PAGE_SIZE);
@@ -111,6 +142,8 @@ int send_rep_page(int fd, int id_page) {
 }
 
 
+/* Broadcast the invalidation of a page to everyone in the network
+ * called only in unlock_dsm() */
 int send_invalidate(int id_page) {
 	int check;
 
@@ -128,8 +161,12 @@ int send_invalidate(int id_page) {
 	return 0;
 }
 
+/*******************************************************************************
+								CONTROL MESSAGES
+*******************************************************************************/
+/* we need to check these ones, protocol & implementation */
 
-/* A verif */
+
 int send_end(int *id_pages, char **pages){
 	int check;
 
@@ -158,7 +195,6 @@ int send_thread_poll(int fd) {
 }
 
 
-/* A verif */
 int send_panic(int fd_banned){
 	msg_t message = PANIC;
 	int check;
