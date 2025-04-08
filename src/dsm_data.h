@@ -53,8 +53,9 @@ extern struct _page_infos {
  * based on the Ricart-Agrawala algorithm */
 extern struct _mutex {
     char status;                        /* Current status of the site */
-	char access_mode;                   /* Access mode : OMDE_READ or MODE_WRITE */
-	uint64_t *dsm_requested[2];         /* Bounds of the requested memory area */
+	char access_mode;                   /* Access mode : MODE_READ or MODE_WRITE */
+	uint64_t dsm_requested[2];          /* Bounds of the requested memory area */
+    uint64_t request_clock;             /* Snapshot of the clock at request time */
     int wait_list[MAX_USER];            /* List of delayed access requests (by index) */
     int nb_answer;                      /* Number of ACK needed to access the critical section */
 

@@ -20,7 +20,7 @@ int send_invalidate(int id_page);
 /* CONTROL messages */
 int send_end(int* id_pages, char** pages);
 int send_thread_poll(int fd);
-int send_panic(int fd_banned);
+int send_panic();
 
 
 #endif

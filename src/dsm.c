@@ -37,7 +37,7 @@ static void handler_sigsegv(int sig, siginfo_t *si, void *unused){
 
 	// si end == true on peut aussi lever un SIGKILL
 	/* This checks if the SIGSEGV is from the DSM */
-	if((addr < my_dsm.dsm_requested[0]) || (addr > my_dsm.dsm_requested[1]) || (end == true)) {
+	if((addr < dsm.dsm_requested[0]) || (addr > dsm.dsm_requested[1]) || (end == true)) {
 		// Throw a new SIGSEGV
 		struct sigaction sa;
 		sa.sa_flags = 0;
@@ -49,22 +49,23 @@ static void handler_sigsegv(int sig, siginfo_t *si, void *unused){
 		}
 	}
 
-	int id_page = ((addr - my_dsm.addr) / SIZE_PAGE);
+	int id_page = ((addr - dsm.addr) / page_infos.PAGE_SIZE);
+	
 	pthread_mutex_lock(&mutex);
-	my_clock++;
-	int check = send_req_page(fd_site[page_infos.owner[id_page]], id_page);
-	if (check < 0) end = true;
+	dsm.clock++;
+	if(send_req_page(fd_site[page_infos.owner[id_page]], id_page) < 0)
+		end = true;
 
 	/* Wait for the page */
 	pthread_cond_wait(&(page_infos.page_cond), &(threads.mutex));
 
 	/*  */
-	if (my_dsm.access_mode == MODE_WRITE){
-		for (int i = my_dsm.id_page_begin; i <= my_dsm.id_page_end; i++){
-			page_infos.owner[i] = 0;
+	if(dsm_mutex.access_mode == MODE_WRITE) {
+		for(int i = dsm_mutex.id_page_begin; i <= dsm_mutex.id_page_end; i++) {
+			page_infos.owners[i] = 0;
 		}
 	}
-	pthread_mutex_unlock(&mutex);
+	pthread_mutex_unlock(&threads.mutex);
 }
 
 
@@ -142,13 +143,13 @@ static int initialisation(char *ip, unsigned short port) {
 
 
 
-	pthread_mutex_init(&mutex, NULL);
-	pthread_cond_init(&condition_init, NULL);
-	pthread_cond_init(&condition_critical_section, NULL);
-	pthread_cond_init(&condition_page, NULL);
+	pthread_mutex_init(&threads.mutex, NULL);
+	pthread_cond_init(&threads.init_cond, NULL);
+	pthread_cond_init(&dsm_mutex.access_cond, NULL);
+	pthread_cond_init(&pages_infos.page_cond, NULL);
 
 	// Creation of the threads
-	check = pthread_create(&thread_accept, NULL, thread_fn_accept, &port);
+	check = pthread_create(&threads.accept, NULL, thread_fn_accept, &port);
 	if(check != 0) {
 		perror("pthread_create");
 		return check;
@@ -167,13 +168,13 @@ static int initialisation(char *ip, unsigned short port) {
 
 // gérer si des ressources n'ont pas encore été ouvertes
 // gérer la cas de panic == false (peut-être envoi de end)
-static void clean(bool panic, int fd_banned){
+static void clean(bool panic) {
 	int i;
 
 	// If panic -> alert the other sites
 	if (panic == true){
 		pthread_mutex_lock(&mutex);
-		send_panic(fd_banned);
+		send_panic();
 		pthread_mutex_unlock(&mutex);
 	}
 	
@@ -202,11 +203,11 @@ static void clean(bool panic, int fd_banned){
 	}
 
 	// free page_infos.owner and page_infos.clock
-	free(page_infos.owner);
+	free(page_infos.owners);
 	free(page_infos.clock);
 
 	// unmmap the DSM
-	munmap(my_dsm.addr, my_dsm.size);
+	munmap(dsm.addr, dsm.size);
 }
 
 
@@ -218,118 +219,114 @@ static void clean(bool panic, int fd_banned){
 
 // Voir page qui n'appartient à personne -> COCO : on doit mettre à -1
 void *init_dsm(char *ip, unsigned short port, size_t size){
-	SIZE_PAGE = getpagesize();
+	page_infos.PAGE_SIZE = getpagesize();
 
-	// my_dsm initialisation
-	my_dsm.addr = mmap(0, size, PROT_NONE, MAP_ANONYMOUS, -1, 0);
-	if (my_dsm.addr == MAP_FAILED){
+	// dsm initialisation
+	dsm.addr = mmap(0, size, PROT_NONE, MAP_ANONYMOUS, -1, 0);
+	if (dsm_addr == MAP_FAILED){
 		perror("mmap");
 		return NULL;
 	}
-	my_dsm.size = size;
+	dsm.size = size;
 
 	// Calculation of the number of pages
-	my_dsm.nb_pages = my_dsm.size / SIZE_PAGE;
-	my_dsm.nb_pages += ((my_dsm.size % SIZE_PAGE) > 0 ? 1 : 0);
-	page_infos.owner = (int*) malloc(sizeof(int)*my_dsm.nb_pages);
-	page_infos.clock = (int*) malloc(sizeof(int)*my_dsm.nb_pages);
+	dsm.nb_pages = dsm.size / page_infos.PAGE_SIZE;
+	dsm.nb_pages += ((dsm.size % page_infos.PAGE_SIZE) > 0 ? 1 : 0);
+	page_infos.owner = (int*) malloc(sizeof(int)*dsm.nb_pages);
+	page_infos.clock = (int*) malloc(sizeof(int)*dsm.nb_pages);
 
 	if (page_infos.owner == NULL){
-		munmap(my_dsm.addr, my_dsm.size);
+		munmap(dsm_addr, dsm.size);
 		return NULL;
 	}
 	if (page_infos.clock == NULL){
 		free(page_infos.owner);
-		munmap(my_dsm.addr, my_dsm.size);
+		munmap(dsm_addr, dsm.size);
 		return NULL;
 	}
 
-	for (int i = 0; i < my_dsm.nb_pages; i++){
+	for (int i = 0; i < dsm.nb_pages; i++){
 		page_infos.owner[i] = -1;
 		page_infos.clock[i] = 0;
 	}
 
 	int check = initialisation(ip, port);
 	if(check != 0) {
-		clean(true, sig_infos.fd);
+		clean(true);
 		return NULL;
 	}
 
-	return my_dsm.addr;
+	return dsm_addr;
 }
 
 
 void *connect_dsm(char* ip, unsigned short port){
-	SIZE_PAGE = getpagesize();
+	page_infos.PAGE_SIZE = getpagesize();
 
-	int check = initialisation(ip, port);
-	if (check != 0){
+	if(initialisation(ip, port) != 0)
 		return NULL;
-	}
 
-	pthread_mutex_lock(&mutex);
+	pthread_mutex_lock(&threads.mutex);
 	int fd = init_communication_socket(dsm.addr_list[0].sin_addr.s_addr, port);
+
 	if(fd < 0 || send_req_connection(fd) < 0) {
-		clean(true, sig_infos.fd);
-		pthread_mutex_unlock(&mutex);
+		clean(true);
+		pthread_mutex_unlock(&threads.mutex);
 		return NULL;
 	}
 
 	pthread_cond_wait(&condition_init, &mutex);
-	if (end == true){
-		clean(false, -1);
+	if(end == true) {
+		clean(false);
 		pthread_mutex_unlock(&mutex);
 		return NULL;
 	}
 
 	pthread_mutex_unlock(&mutex);
 	
-	return my_dsm.addr; 
+	return dsm.addr; 
 }
 
 
 // A faire : gestion appel lock_dsm sans initialisation préalable
-int lock_dsm(void *addr, char mode, uint64_t size){
-	int check;
 
-	// check if end
-	if (end == true){
-		clean(true, sig_infos.fd);
+
+int lock_dsm(void *addr, char mode, uint64_t size) {
+	int check;
+	uint64_t offset = addr - dsm.addr;
+
+	/* Error handling : may changes in the future */
+	if(end == true) {
+		clean(true);
 		exit(1);
 	}
-
-	if ((addr < my_dsm.addr) || ((addr+size) > (my_dsm.addr+my_dsm.size))){
+	/* If the requested address is out of bounds, returns -1 as an error
+	 * The user holds the full responsability of handling the error */
+	if((addr < dsm.addr) || ((addr+size) > (dsm.addr + dsm.size)))
 		return -1;
-	}
 
-	pthread_mutex_lock(&th_mutex);
-	state = REQUESTING;
-	nb_answer = nb_sites-1;
-	my_dsm.access_mode = mode;
-	my_dsm.dsm_requested[0] = addr;
-	my_dsm.dsm_requested[1] = addr+size;
 
-	uint64_t offset = (addr - my_dsm.addr);
-	check = send_req_mutex(mode, offset, size);
-	if (check < 0){
-		pthread_mutex_unlock(&mutex);
-		clean(true, sig_infos.fd);
-		return check;
-	}
+	pthread_mutex_lock(&threads.mutex);
+	dsm_mutex.status = REQUESTING;
+	dsm_mutex.access_mode = mode;
+	dsm_mutex.dsm_requested[0] = offset;
+	dsm_mutex.dsm_requested[1] = offset + size;
+	dsm_mutex.nb_answer = dsm_mutex.nb_sites - 1;
 
-	pthread_cond_wait(&mutex.wakeup, &th_mutex);
-
-	mutex.status = IN_CS;
-	// Set the clock of the reserved pages
-	if (mode == MODE_WRITE){
-		my_dsm.id_page_begin = (addr - my_dsm.addr) / SIZE_PAGE;
-		my_dsm.id_page_end = (addr + size - my_dsm.addr) / SIZE_PAGE;
-		for (int i = my_dsm.id_page_begin; i <= my_dsm.id_page_end; i++){
-			page_infos.clock[i]++;
+	for(int i = 0; i < dsm.nb_sites; i++) {
+		check = send_req_mutex(dsm.fd_list[i]);
+		if(check < 0) {
+			pthread_mutex_unlock(&mutex);
+			clean(true);
+			return check;
 		}
 	}
 
-	pthread_mutex_unlock(&th_mutex);
+	pthread_cond_wait(&mutex.wakeup, &threads.mutex);
+
+	/* -> quitter l'attente user pour la section critique (reveil) */
+	mutex.status = IN_CS;
+	pthread_mutex_unlock(&threads.mutex);
 	return 0;
 }
 
@@ -341,11 +338,20 @@ int unlock_dsm() {
 
 	// check if end
 	if (end == true){
-		clean(true, sig_infos.fd);
+		clean(true);
 		exit(1);
 	}
 
-	pthread_mutex_lock(&th_mutex);
+	if (mode == MODE_WRITE){
+		dsm.id_page_begin = (addr - dsm_addr) / page_infos.PAGE_SIZE;
+		dsm.id_page_end = (addr + size - dsm_addr) / page_infos.PAGE_SIZE;
+		for (int i = dsm.id_page_begin; i <= dsm.id_page_end; i++){
+			page_infos.clock[i]++;
+		}
+	}
+
+
+	pthread_mutex_lock(&threads.mutex);
 	mutex.status = NOT_REQUESTING;
 	for (int i = 1; i < nb; i++){
 		my_clock++;
@@ -353,7 +359,7 @@ int unlock_dsm() {
 		if(check < 0) return check;
 		wait_list[0] = 0;
 	}
-	pthread_mutex_unlock(&th_mutex);
+	pthread_mutex_unlock(&threads.mutex);
 	return 0;
 }
 
@@ -362,7 +368,7 @@ void finalize_dsm() {
 
 	// check if end
 	if(end == true ) {
-		clean(true, sig_infos.fd);
+		clean(true);
 		exit(1);
 	}
 
@@ -370,7 +376,7 @@ void finalize_dsm() {
 	int i;
 	int nb_page_owned = 0;
 	pthread_mutex_lock(&mutex);
-	for (i = 0; i < my_dsm.nb_pages; i++){
+	for (i = 0; i < dsm.nb_pages; i++){
 		if (page_infos.owner[i] == 0){
 			nb_page_owned++;
 		}
@@ -378,12 +384,12 @@ void finalize_dsm() {
 	int tab_page_id_owned[nb_page_owned];
 	char* tab_page_owned[nb_page_owned];
 	int j = 0;
-	for (i = 0; i < my_dsm.nb_pages; i++){
+	for (i = 0; i < dsm.nb_pages; i++){
 		if (page_infos.owner[i] == 0){
 			tab_page_id_owned[j] = i;
-			char* page_addr = my_dsm.addr + (i * SIZE_PAGE);
-			tab_page_owned[j] = malloc(SIZE_PAGE);
-			memcpy(tab_page_owned[j], page_addr, SIZE_PAGE);
+			char* page_addr = dsm_addr + (i * page_infos.PAGE_SIZE);
+			tab_page_owned[j] = malloc(page_infos.PAGE_SIZE);
+			memcpy(tab_page_owned[j], page_addr, page_infos.PAGE_SIZE);
 			j++;
 		}
 	}
@@ -400,5 +406,5 @@ void finalize_dsm() {
 	}
 
 	// No panic
-	clean(true, sig_infos.fd);
+	clean(true);
 }

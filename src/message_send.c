@@ -195,20 +195,11 @@ int send_thread_poll(int fd) {
 }
 
 
-int send_panic(int fd_banned){
+int send_panic() {
 	msg_t message = PANIC;
-	int check;
-
 	for(int i = 1; i < dsm.nb_sites; i++) {
-		// Don't send back the PANIC message if received from a site
-		if(fd_banned != dsm.fd_list[i]) {
-			check = full_write(dsm.fd_list[i], &message, sizeof(msg_t));
-			if (check < 0) return check;
-
-			check = full_write(dsm.fd_list[i], &(dsm.clock), sizeof(uint64_t));
-			if (check < 0) return check;
-		}
+		full_write(dsm.fd_list[i], &message, sizeof(msg_t));
+		full_write(dsm.fd_list[i], &(dsm.clock), sizeof(uint64_t));
 	}
-
 	return 0;
 }
