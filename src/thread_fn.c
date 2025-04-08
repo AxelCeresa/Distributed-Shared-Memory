@@ -176,6 +176,7 @@ error_message: /* Error handler : cleanup & exit() */
 
 /***********************************Thread accept***********************************/
 
+/* renvoyer une demande de mutex si on est resquesting (entourer d'un threads.mutex aussi)*/
 void* thread_fn_accept(void* arg){
 	int val, fd;
 	struct sockaddr_in sock;

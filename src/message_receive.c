@@ -8,11 +8,12 @@
 #include "network.h"
 
 
-/* Compares an internet address with ourself, returns 1
- * if we are priority, 0 otherwise */
+/* Compares an internet address with our address,
+ * returns 1 if we are priority, 0 otherwise */
 static inline int addr_cmp(int fd) {
 	struct sockaddr_in *other;
 
+	/* get the sockaddr corresponding to the file descriptor */
 	for(int i = 1; i < dsm.nb_sites; i++) {
 		if(dsm.fd_list[i] == fd) {
 			other = &dsm.addr_list[i];
@@ -24,8 +25,19 @@ static inline int addr_cmp(int fd) {
 			(dsm.addr_list->sin_port == other->sin_port && dsm.addr_list->sin_addr.s_addr <= other->sin_addr.s_addr)); 
 }
 
+/* All these functions are only used in
+ * the switch of thread_fn_message() */
 
-/* check if the mutex must stay after the clock incrementation */
+ /* Must check all the threads.mutex !!! don't remove this comments
+ unless the check is ENTIRELY done IN EACH FILE */
+
+/*******************************************************************************
+								NETWORK MESSAGES
+*******************************************************************************/
+
+
+/* check if the mutex must stay after the clock incrementation,
+if not, unlock and just return send_rep_connection(fd) */
 int recv_req_connection(int fd) {
 	int check;
 
@@ -37,9 +49,9 @@ int recv_req_connection(int fd) {
 	return check;
 }
 
-
-
 // MUST CHECK HOW THE OWNERS ARE SENT
+/*
+*/
 int recv_rep_connection(int fd) {
 	int check, filedesc;
 
@@ -121,32 +133,45 @@ int recv_rep_connection(int fd) {
 }
 
 
-// A refaire
-/*
-int recv_req_mutex(int fd, uint64_t previous_clock, uint64_t received_clock){
+/*******************************************************************************
+								MUTEX MESSAGES
+*******************************************************************************/
+
+
+int recv_req_mutex(int fd, uint64_t request_clock) {
 	int check;
 	char mode;
 	uint64_t bounds[2];
 
-	check = full_read(fd, &mode, sizeof(uint8_t));
-	if (check < 0) return check;
+	check = full_read(fd, &mode, sizeof(char));
+	if(check < 0) return check;
 
-	check = full_read(fd, bounds, 2 * sizeof(uint64_t));
-	if (check < 0) return check;
+	check = full_read(fd, bounds, sizeof(bounds));
+	if(check < 0) return check;
 
-	switch(mutex.status) {
+	switch(dsm_mutex.status) {
 		case NOT_REQUESTING:
 			check = send_rep_mutex(fd);
 			break;
-
 		case REQUESTING:
+			if(dsm_mutex.access_mode != mode) {
+				/* read/write or write/read*/
+				return 1;
+			}
+			if(dsm_mutex.access_mode == MODE_READ && mode == MODE_READ) {
+				return 1;
+			} else {
+				return 1;
+			}
 
+		case IN_CS:
+			return 1;
 
-		case IN_SC:
+	}
+	return check;
+}
 
-
-	} return check;
-
+/*
 
 	if(
 		((state == REQUESTING) && (((offset+size) < (mutex.dsm_requested[0] - dsm.addr)) || (offset > (mutex.dsm_requested[1] - dsm.addr)))) ||
@@ -170,18 +195,7 @@ int recv_req_mutex(int fd, uint64_t previous_clock, uint64_t received_clock){
 }
 */
 
-/* Peut-on avoir un probleme si on envoi une demande de mutex à tous les sites
-	puis avant de recevoir cette demande, un site recoit une initialisation d'un nouveau site
-	et donc cette demande pourrait avoir une clock inférieure et pourtant elle ne sera pas prise en compte
-	pour l'accès à la section critique car le site demandeur ne connaissait pas encore son existence
-	et si ce nouveau site fait également une demande sur la même zone avec un mode opposé, je me demande
-	si l'on n'aurait pas des problèmes 
-	
-	SOLUTION COCO : quand on reçoit une nouvelle connexion et qu'on est en REQUESTING
-	on incrémente le nombre d'ack nécessaires et on lui envoie la demande de mutex en +
-	*/
 
-// Peut-être qu'un message de chaque site permettant de mettre à jour la clock du nouveau site pourrait être intéressant
 int recv_rep_mutex(int fd) {
 	pthread_mutex_lock(&(threads.mutex));
 	dsm_mutex.nb_answer--;
@@ -194,6 +208,12 @@ int recv_rep_mutex(int fd) {
 }
 
 
+/*******************************************************************************
+								PAGE MESSAGES
+*******************************************************************************/
+
+
+/* Send the content of a (self-owned) page to someone else */
 int recv_req_page(int fd) {
 	int check, id_page;
 
@@ -203,29 +223,30 @@ int recv_req_page(int fd) {
 	void *addr = dsm.addr + (id_page * page_infos.PAGE_SIZE);
 
 	pthread_mutex_lock(&(threads.mutex));
-	dsm.clock++;
 	check = full_write(fd, addr, page_infos.PAGE_SIZE);
 	pthread_mutex_unlock(&(threads.mutex));
-	if(check < 0) return check;
 
-	return 0;
+	return (check < 0) ? check : 0;
 }
 
 
+/* Ask for the content of a page owned by someone else */
 int recv_rep_page(int fd) {
 	int id_page, check;
+
 	check = full_read(fd, &id_page, sizeof(int));
 	if (check < 0) return check;
 
 	void *addr = dsm.addr + (id_page * page_infos.PAGE_SIZE);
 	check = mprotect(addr, 20, PROT_READ | PROT_WRITE);
-	if (check == -1){
+	if(check == -1) {
 		perror("mprotect");
 		return check;
 	}
 
 	pthread_mutex_lock(&(threads.mutex));
 	check = full_read(fd, addr, page_infos.PAGE_SIZE);
+	page_infos.owners[id_page] = 0;
 	pthread_cond_signal(&(page_infos.page_cond));
 	pthread_mutex_unlock(&(threads.mutex));
 
@@ -233,19 +254,20 @@ int recv_rep_page(int fd) {
 }
 
 
+/* Update (if needed) the owners list and the rights on the page */
 int recv_invalidate(int fd) {
-	int check, id_page, clock;
+	int check, id_page, invalidation_clock;
 
 	check = full_read(fd, &id_page, sizeof(int));
 	if(check < 0) return check;
 
-	check = full_read(fd, &clock, sizeof(int));
+	check = full_read(fd, &invalidation_clock, sizeof(int));
 	if(check < 0) return check;
 
 	/* The owners are updated only if the page clock is greater than actual clock
 	 * this mecanism prevents errors due to the network not being causally ordered */
-	if(clock > page_infos.clock[id_page]) {
-		page_infos.clock[id_page] = clock;
+	if(invalidation_clock > page_infos.clock[id_page]) {
+		page_infos.clock[id_page] = invalidation_clock;
 		void* addr = dsm.addr + (id_page * page_infos.PAGE_SIZE);
 		check = mprotect(addr, 20, PROT_NONE);
 		if(check == -1) {
@@ -256,6 +278,12 @@ int recv_invalidate(int fd) {
 
 	return 0;
 }
+
+
+
+/*******************************************************************************
+								CONTROL MESSAGES
+*******************************************************************************/
 
 
 int recv_end(int fd) {
