@@ -133,14 +133,21 @@ int recv_rep_connection(int fd) {
 	}
 
 
-	// PROBLEME DE ARRIVEE SORTIE (voir J)
-
 	// Open the communication with the other sites
-	for(int i = 2; i < dsm.nb_sites; i++) {
+	int i = 2;
+	while (i < dsm.nb_sites){
 		filedesc = init_communication_socket(dsm.addr_list[i].sin_addr.s_addr, dsm.addr_list[i].sin_port);
-		if(filedesc == -1)
-			return -1; // faux
+		if(filedesc == -1){
+			// The site has probably end, so it is ignored
+			for (int j = i; j < dsm.nb_sites-1; j++){
+				dsm.addr_list[j].sin_port = dsm.addr_list[j+1].sin_port;
+				dsm.addr_list[j].sin_addr = dsm.addr_list[j+1].sin_addr;
+			}
+			dsm.nb_sites--;
+			continue;
+		}
 		dsm.fd_list[i] = filedesc;
+		i++;
 	}
 
 	// Get the owners and clocks of the pages
@@ -179,7 +186,7 @@ int recv_rep_connection_owners(int fd){
 
 	pthread_mutex_lock(&threads.mutex);
 
-	// Check if an invalidate has not been received
+	// Check if an invalidate has been received
 	for (int i = 0; i < page_infos.nb_pages; i++){
 		if (page_infos.clock[i] < clock_page[i]){
 			page_infos.owners[i] = owners[i];

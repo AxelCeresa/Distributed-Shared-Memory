@@ -11,6 +11,7 @@
 #include "network.h"
 #include "thread_fn.h"
 
+static void clean(bool panic);
 
 /*******************************************************************************
 								Global Structures
@@ -36,11 +37,15 @@ bool end = false;
 static void handler_sigsegv(int sig, siginfo_t *si, void *unused){
 	void *addr = si->si_addr;
 
-	// si end == true on peut aussi lever un SIGKILL
-	/* This checks if the SIGSEGV is from the DSM */
+	/* This checks if the SIGSEGV is from the DSM or if an error has occurred */
 	void* addr_begin = dsm.addr + dsm_mutex.dsm_requested[0];
 	void* addr_end = dsm.addr + dsm_mutex.dsm_requested[1];
 	if((addr < addr_begin) || (addr > addr_end) || (end == true)) {
+
+		if (end == true){
+			clean(true);
+		}
+
 		// Throw a new SIGSEGV
 		struct sigaction sa;
 		sa.sa_flags = 0;
@@ -81,7 +86,6 @@ static int initialisation(char *ip, unsigned short port) {
 	int check;
 	struct in_addr inaddr;
 
-
 	/* Get the inet address from string */
 	check = inet_aton(ip, &inaddr);
 	if(check == 0) return -3;
@@ -90,7 +94,6 @@ static int initialisation(char *ip, unsigned short port) {
 	dsm.addr_list[0].sin_family = AF_INET;
 	dsm.addr_list[0].sin_port = port;
 	dsm.addr_list[0].sin_addr = inaddr;
-
 
 	/* put SIGSEGV handler */
 	struct sigaction sa = {0};
@@ -102,7 +105,6 @@ static int initialisation(char *ip, unsigned short port) {
 		return -2;
 	}
 
-	
 	// Communication between threads
 	check = pipe(threads.pipe_message);
 	if(check == -1) {
@@ -115,16 +117,13 @@ static int initialisation(char *ip, unsigned short port) {
 		return -1;
 	}
 
-
 	/* Initialization of struct _dsm dsm */
 	dsm.clock = 0;
 	dsm.nb_sites = 1;
 
-
 	dsm_mutex.status = NOT_REQUESTING;
 
-
-
+	// Initialization of the threads' ressources
 	pthread_mutex_init(&threads.mutex, NULL);
 	pthread_cond_init(&threads.init_cond, NULL);
 	pthread_cond_init(&dsm_mutex.access_cond, NULL);
@@ -141,8 +140,6 @@ static int initialisation(char *ip, unsigned short port) {
 		perror("pthread_create");
 		return check;
 	}
-
-
 
 	return 0;
 }
@@ -268,8 +265,6 @@ void *connect_dsm(char* ip, unsigned short port){
 
 
 // A faire : gestion appel lock_dsm sans initialisation préalable
-
-
 int lock_dsm(void *addr, char mode, uint64_t size) {
 	int check;
 	uint64_t offset = addr - dsm.addr;
@@ -309,6 +304,7 @@ int lock_dsm(void *addr, char mode, uint64_t size) {
 	return 0;
 }
 
+
 // A faire : gestion appel unlock_dsm sans initialisation ou lock_dsm préalable
 int unlock_dsm() {
 	int check;
@@ -327,7 +323,11 @@ int unlock_dsm() {
 		dsm_mutex.id_page_end = dsm_mutex.dsm_requested[1] / page_infos.PAGE_SIZE;
 		for (int i = dsm_mutex.id_page_begin; i <= dsm_mutex.id_page_end; i++){
 			page_infos.clock[i]++;
-			// SEND INVALIDATE
+			check = send_invalidate(i);
+			if (check < 0){
+				clean(true);
+				exit(1);
+			}
 		}
 	}
 	dsm_mutex.status = NOT_REQUESTING;

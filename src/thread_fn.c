@@ -1,4 +1,3 @@
-#include <errno.h>
 #include <poll.h>
 #include <pthread.h>
 #include <signal.h>
@@ -13,7 +12,6 @@
 static inline uint64_t max(uint64_t a, uint64_t b) {
 	return (a > b) ? a : b;
 }
-
 
 
 /************************************Thread Message*********************************/
@@ -36,12 +34,6 @@ void *thread_fn_message(void *arg){
 	sigaddset(&signal_set, SIGSEGV);
     pthread_sigmask(SIG_BLOCK, &signal_set, NULL);
 
-	// les trous dans dsm.fd_list (c-a-d dsm.fd_list[i] == -1 en cas de départ) ne sont pas encore gérés
-	/* -> Il faudrait mettre un -1 à la place, le poll ignore tranquillement, et a chaque ajout de nouvelle personne
-		  on fait un parcours pour la premiere case a -1 dans le tableau, ou alors une nouvelle case */
-	// Attention aux positions qui ne seraient plus les mếmes entre l'indice dans poll_list et
-	// l'indice dans dsm.fd_list
-	/* -> A mettre sur papier pour etudier la diff (pourquoi pas les meme indices ?) */
 	
 	poll_list[0].fd = threads.pipe_message[0];
 	poll_list[0].events = POLLIN;
@@ -125,7 +117,7 @@ error_message: /* Error handler : cleanup & exit() */
 
 /* renvoyer une demande de threads.mutex si on est resquesting (entourer d'un threads.threads.mutex aussi)*/
 void* thread_fn_accept(void* arg){
-	int val, fd;
+	int val, fd, retval;
 	struct sockaddr_in sock;
 	socklen_t size_sock = sizeof(struct sockaddr_in);
 	int port = *((int *) arg);
@@ -151,7 +143,12 @@ void* thread_fn_accept(void* arg){
 	poll_list[1].events = POLLIN;
 
 	while(end == false){
-		poll(poll_list, 2, -1);
+		retval = poll(poll_list, 2, -1);
+		if (retval == -1){
+			perror("poll");
+			goto error_accept;
+		}
+
 		if(poll_list[0].revents & POLLIN){
 			char buf;
 			read(poll_list[0].fd, &buf, 1);
@@ -162,7 +159,6 @@ void* thread_fn_accept(void* arg){
 		else{
 			fd = accept(dsm.fd_list[0], (struct sockaddr*) &sock, &size_sock);
 			if (fd == -1){
-				if (errno == EINVAL) return NULL; // Signal received
 				goto error_accept;
 			}
 
