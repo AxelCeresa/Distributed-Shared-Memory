@@ -7,6 +7,8 @@
 /* NETWORK messages */
 int recv_req_connection(int fd);
 int recv_rep_connection(int fd);
+int recv_req_connection_owners(int fd);
+int recv_rep_connection_owners(int fd);
 /* MUTEX messages */
 int recv_req_mutex(int fd, uint64_t request_clock);
 int recv_rep_mutex(int fd);

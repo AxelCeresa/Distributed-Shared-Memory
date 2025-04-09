@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include "dsm_data.h"
 #include "message_receive.h"
 #include "message_send.h"
@@ -23,6 +24,27 @@ static inline int addr_cmp(int fd) {
 
 	return ((dsm.addr_list->sin_port < other->sin_port) ||
 			(dsm.addr_list->sin_port == other->sin_port && dsm.addr_list->sin_addr.s_addr <= other->sin_addr.s_addr)); 
+}
+
+/* Adapts the dsm.fd_list, dsm.addr_list and page_infos.owners tabs according to the end of fd */
+static inline void update_tabs(int fd){
+	bool found = false;
+	for (int i = 1; i < dsm.nb_sites; i++){
+		if (found == true){
+			dsm.fd_list[i-1] = dsm.fd_list[i];
+			dsm.addr_list[i-1] = dsm.addr_list[i];
+			continue;
+		}
+        if (dsm.fd_list[i] == fd){
+            found = true;
+			for (int j = 0; j < page_infos.nb_pages; j++){
+				if (page_infos.owners[j] > i){
+					page_infos.owners[j]--;
+				}
+			}
+        }
+    }
+    dsm.nb_sites--;
 }
 
 /* All these functions are only used in
@@ -78,6 +100,12 @@ int recv_rep_connection(int fd) {
 		return -1;
 	}
 
+	// Initialisation of owners and clock to prevent some issues
+	for (int i = 0; i < page_infos.nb_pages; i++){
+		page_infos.owners[i] = -1;
+		page_infos.clock[i] = 0;
+	}
+
 	// Fetch the networks' id of the other sites
 	uint16_t port;
 	uint32_t ip;
@@ -95,19 +123,6 @@ int recv_rep_connection(int fd) {
 		
 	}
 
-	// Fetch owners of pages
-	check = full_read(fd, page_infos.owners, sizeof(int)*page_infos.nb_pages);
-	if (check < 0) return check;
-
-	// Fetch clocks of pages
-	check = full_read(fd, page_infos.clock, sizeof(int)*page_infos.nb_pages);
-	if (check < 0) return check;
-
-	// Il faut décaler les indices reçus de 1 car la première case de de dsm.fd_list est réservée
-	for (int i = 0; i < page_infos.nb_pages; i++) {
-		page_infos.owners[i]++;
-	}
-
 	dsm.nb_sites++;
 	dsm.fd_list[1] = fd;
 	
@@ -117,18 +132,70 @@ int recv_rep_connection(int fd) {
 		return -1;
 	}
 
+
+	// PROBLEME DE ARRIVEE SORTIE (voir J)
+
 	// Open the communication with the other sites
 	for(int i = 2; i < dsm.nb_sites; i++) {
 		filedesc = init_communication_socket(dsm.addr_list[i].sin_addr.s_addr, dsm.addr_list[i].sin_port);
 		if(filedesc == -1)
-			return -1;
+			return -1; // faux
 		dsm.fd_list[i] = filedesc;
+	}
+
+	// Get the owners and clocks of the pages
+	check = send_req_connection_owners(fd);
+	if (check < 0) return check;
+
+	pthread_mutex_unlock(&(threads.mutex));
+	return 0;
+}
+
+
+int recv_req_connection_owners(int fd){
+	int check;
+
+	pthread_mutex_lock(&(threads.mutex));
+	dsm.clock++;
+	check = send_rep_connection_owners(fd);
+	pthread_mutex_unlock(&(threads.mutex));
+
+	return check;
+}
+
+
+int recv_rep_connection_owners(int fd){
+	int check;
+	int owners[page_infos.nb_pages];
+	int clock_page[page_infos.nb_pages];
+
+	// Fetch owners of pages
+	check = full_read(fd, owners, sizeof(int)*page_infos.nb_pages);
+	if (check < 0) return check;
+
+	// Fetch clocks of pages
+	check = full_read(fd, clock_page, sizeof(int)*page_infos.nb_pages);
+	if (check < 0) return check;
+
+	pthread_mutex_lock(&threads.mutex);
+
+	// Check if an invalidate has not been received
+	for (int i = 0; i < page_infos.nb_pages; i++){
+		if (page_infos.clock[i] < clock_page[i]){
+			page_infos.owners[i] = owners[i];
+			page_infos.clock[i] = clock_page[i];
+		}
+	}
+
+	// Il faut décaler les indices reçus de 1 car la première case de de dsm.fd_list est réservée
+	for (int i = 0; i < page_infos.nb_pages; i++) {
+		page_infos.owners[i]++;
 	}
 
 	// Wakeup the main thread
 	pthread_cond_signal(&(threads.init_cond));
+	pthread_mutex_unlock(&threads.mutex);
 
-	pthread_mutex_unlock(&(threads.mutex));
 	return 0;
 }
 
@@ -295,10 +362,10 @@ int recv_end(int fd) {
 	if (check < 0) return check;
 
 	for (int i = 0; i < nb_pages_received; i++){
-		check = full_write(fd, &id_page, sizeof(int));
+		check = full_read(fd, &id_page, sizeof(int));
 		if (check < 0) return check;
 
-		check = full_write(fd, page, page_infos.PAGE_SIZE);
+		check = full_read(fd, page, page_infos.PAGE_SIZE);
 		if (check < 0) return check;
 
 		addr = dsm.addr + (id_page * page_infos.PAGE_SIZE);
@@ -317,22 +384,12 @@ int recv_end(int fd) {
 	pthread_mutex_lock(&(threads.mutex));
 	
 	// Decalage des fd car simplifie TOUT le code
-	bool found = false;
-	for (int i = 1; i < dsm.nb_sites; i++){
-		if (found == true){
-			dsm.fd_list[i-1] = dsm.fd_list[i];
-			dsm.addr_list[i-1] = dsm.addr_list[i];
-			continue;
-		}
-        if (dsm.fd_list[i] == fd){
-            found = true;
-        }
-    }
-    dsm.nb_sites--;
+	update_tabs(fd);
 
 	// Send an update for the poll_list
-	check = send_thread_poll(threads.pipe[1]);
-	if(check < 0) return check;
+	char buf = 'U';
+	check = write(threads.pipe_message[1], &buf, 1);
+	if (check < 0) return check;
 
 	pthread_mutex_unlock(&(threads.mutex));
 	return 0;
