@@ -5,7 +5,7 @@
 
 /* Send the message TAG and the clock
  * header used in most of the following functions */
-static inline int send_header(msg_t msg, int fd) {
+static inline int send_header(int fd, msg_t msg) {
 	int check;
 
 	check = full_write(fd, &msg, sizeof(msg_t));
@@ -62,6 +62,19 @@ int send_rep_connection(int fd) {
 	/* read(ack) : find another solution because we need to leave the function */
 	/* write(ack) : idem */
 
+	return 0;
+}
+
+
+int send_req_connection_owners(int fd) {
+	return send_header(fd, REQ_CONNECTION_OWNERS);
+}
+
+int send_rep_connection_owners(int fd){
+	int check;
+
+	check = send_header(fd, REP_CONNECTION_OWNERS);
+	if (check < 0) return check;
 
 	check = full_write(fd, page_infos.owners, sizeof(int) * page_infos.nb_pages);
 	if (check < 0) return check;
@@ -187,11 +200,6 @@ int send_end(int *id_pages, char **pages){
 	}
 
 	return 0;
-}
-
-
-int send_thread_poll(int fd) {
-	return send_header(fd, THREAD_POLL);
 }
 
 
