@@ -220,14 +220,11 @@ static inline int mem_overlap(int mode, uint64_t area[2]) {
 	if(mode) {
 		/* get page on "area" and compare if intersection with 
 		   the id_page_begin and id_page_end from dsm_mutex */
-		return;
+		return 0;
 	} else {
 		/* must compare directly area with 
 		dsm_mutex.dsm_requested bounds */
-
-
-
-		return;
+		return 0;
 	}
 }
 
