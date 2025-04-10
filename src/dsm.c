@@ -229,6 +229,7 @@ void *init_dsm(char *ip, unsigned short port, size_t size){
 	}
 	dsm.size = size;
 
+	dsm_mutex.size_wait_list = 0;
 	// Calculation of the number of pages
 	dsm.nb_pages = dsm.size / page_infos.PAGE_SIZE;
 	dsm.nb_pages += ((dsm.size % page_infos.PAGE_SIZE) > 0 ? 1 : 0);
@@ -334,10 +335,9 @@ int lock_dsm(void *addr, char mode, uint64_t size) {
 int unlock_dsm() {
 	if(mutex.status != IN_CS)
 	int check;
-	int nb = wait_list[0];
 
 	// check if end
-	if (end == true){
+	if(end == true) {
 		clean(true);
 		exit(1);
 	}
@@ -352,13 +352,13 @@ int unlock_dsm() {
 
 
 	pthread_mutex_lock(&threads.mutex);
-	mutex.status = NOT_REQUESTING;
-	for (int i = 1; i < nb; i++){
-		my_clock++;
-		check = send_rep_mutex(mutex.wait_list[i]);
+	dsm_mutex.status = NOT_REQUESTING;
+	for (int i = 0; i < dsm_mutex.size_wait_list; i++){
+		dsm.clock++;
+		check = send_rep_mutex(dsm_mutex.wait_list[i]);
 		if(check < 0) return check;
-		wait_list[0] = 0;
 	}
+	dsm_mutex.size_wait_list = 0;
 	pthread_mutex_unlock(&threads.mutex);
 	return 0;
 }

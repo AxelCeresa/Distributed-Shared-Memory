@@ -56,6 +56,8 @@ extern struct _mutex {
 	char access_mode;                   /* Access mode : MODE_READ or MODE_WRITE */
 	uint64_t dsm_requested[2];          /* Bounds of the requested memory area */
     uint64_t request_clock;             /* Snapshot of the clock at request time */
+
+    int size_wait_list;                 /* Number of lock-request delayed */
     int wait_list[MAX_USER];            /* List of delayed access requests (by index) */
     int nb_answer;                      /* Number of ACK needed to access the critical section */
 

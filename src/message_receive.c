@@ -50,6 +50,7 @@ int recv_req_connection(int fd) {
 }
 
 // MUST CHECK HOW THE OWNERS ARE SENT
+// Must be modified accordingly, COCO DIDN'T READ THIS FN
 /*
 */
 int recv_rep_connection(int fd) {
@@ -137,9 +138,29 @@ int recv_rep_connection(int fd) {
 								MUTEX MESSAGES
 *******************************************************************************/
 
+/* Checks if the memory areas overlap or not
+ * returns 0 if intersection == empty_set
+ * mode : memory check (0) or page check (1)
+ */
+static inline int mem_overlap(int mode, uint64_t area[2]) {
+	if(mode) {
+		/* get page on "area" and compare if intersection with 
+		   the id_page_begin and id_page_end from dsm_mutex */
+		return;
+	} else {
+		/* must compare directly area with 
+		dsm_mutex.dsm_requested bounds */
 
+
+
+		return;
+	}
+}
+
+
+/* Handle a ricart-agrawala lock request accordingly */
 int recv_req_mutex(int fd, uint64_t request_clock) {
-	int check;
+	int check, priority;
 	char mode;
 	uint64_t bounds[2];
 
@@ -149,53 +170,40 @@ int recv_req_mutex(int fd, uint64_t request_clock) {
 	check = full_read(fd, bounds, sizeof(bounds));
 	if(check < 0) return check;
 
+	/* according to reader-writer problem, if the two sites are
+	   requesting read-only area, answer yes */
+	if(dsm_mutex.access_mode == MODE_READ && mode == MODE_READ)
+		return send_rep_mutex(fd);
+
 	switch(dsm_mutex.status) {
 		case NOT_REQUESTING:
-			check = send_rep_mutex(fd);
-			break;
+			return send_rep_mutex(fd);
+
 		case REQUESTING:
-			if(dsm_mutex.access_mode != mode) {
-				/* read/write or write/read*/
-				return 1;
-			}
-			if(dsm_mutex.access_mode == MODE_READ && mode == MODE_READ) {
-				return 1;
-			} else {
-				return 1;
-			}
+			priority = (dsm.clock < request_clock ||
+						(dsm.clock == request_clock && addr_cmp(fd)));
+
+			if(!priority)
+				return send_rep_mutex(fd);
+
+			/* there is no (break) nor (return) because intended behavior
+			 * at this point is the same as IN_CS: the switch follows */
 
 		case IN_CS:
-			return 1;
-
+			if(mem_overlap((dsm_mutex.access_mode == mode), bounds)) {
+				dsm_mutex.wait_list[dsm_mutex.size_wait_list] = fd;
+				dsm_mutex.size_wait_list++;
+				return 0;
+			} else {
+				return send_rep_mutex(fd);
+			}
 	}
-	return check;
+	return -1;
 }
 
-/*
 
-	if(
-		((state == REQUESTING) && (((offset+size) < (mutex.dsm_requested[0] - dsm.addr)) || (offset > (mutex.dsm_requested[1] - dsm.addr)))) ||
-		((state == REQUESTING) && (mutex.access_mode == MODE_READ) && (mode == MODE_READ)) ||
-		((state == REQUESTING) && (received_clock < previous_clock)) ||
-		((state == REQUESTING) && ((received_clock == previous_clock) && (addr_cmp(fd) == 0)))){
-			pthread_mutex_lock(&(threads.mutex));
-			dsm.clock++;
-			check = send_rep_mutex(fd);
-			pthread_mutex_unlock(&(threads.mutex));
-			if (check < 0) return check;
-	}
-	else {
-		pthread_mutex_lock(&(threads.mutex));
-		int pos = mutex.wait_list[0]++;
-		mutex.wait_list[pos] = fd;
-		pthread_mutex_unlock(&(threads.mutex));
-	}
-
-	return 0;
-}
-*/
-
-
+/* Called if a foreign site accepted our request of critical section
+ * checks & update the counting variable of "request granted" */
 int recv_rep_mutex(int fd) {
 	pthread_mutex_lock(&(threads.mutex));
 	dsm_mutex.nb_answer--;
