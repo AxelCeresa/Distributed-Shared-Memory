@@ -128,6 +128,7 @@ static int initialisation(char *ip, unsigned short port) {
 	pthread_cond_init(&threads.init_cond, NULL);
 	pthread_cond_init(&dsm_mutex.access_cond, NULL);
 	pthread_cond_init(&page_infos.page_cond, NULL);
+	sem_init(&threads.connection_sem, 1, 0);
 
 	// Creation of the threads
 	check = pthread_create(&threads.accept, NULL, thread_fn_accept, &port);
@@ -171,6 +172,7 @@ static void clean(bool panic) {
 	pthread_cond_destroy(&dsm_mutex.access_cond);
 	pthread_cond_destroy(&page_infos.page_cond);
 	pthread_cond_destroy(&threads.init_cond);
+	sem_destroy(&threads.connection_sem);
 
 	// close sockets and filedescriptors
 	for(i = 0; i < dsm.nb_sites; i++) {
@@ -308,7 +310,7 @@ int lock_dsm(void *addr, char mode, uint64_t size) {
 
 // A faire : gestion appel unlock_dsm sans initialisation ou lock_dsm préalable
 int unlock_dsm() {
-	if(mutex.status != IN_CS) return -1;
+	if(dsm_mutex.status != IN_CS) return -1;
 	int check;
 
 	// check if end

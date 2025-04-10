@@ -5,6 +5,7 @@
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <pthread.h>
+#include <semaphore.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <sys/mman.h>
@@ -78,6 +79,7 @@ extern struct _threads {
     pthread_cond_t init_cond;   /* --- */
     int pipe_message[2];                /* Pipe file descriptor */
     int pipe_accept[2];
+    sem_t connection_sem;   /* Semaphore blocking the accept thread while initialisation is not completed*/
 } threads;
 
 

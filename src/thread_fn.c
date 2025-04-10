@@ -128,6 +128,9 @@ void* thread_fn_accept(void* arg){
 	sigaddset(&signal_set, SIGSEGV);
     pthread_sigmask(SIG_BLOCK, &signal_set, NULL);
 	
+	// Can take the semaphore only if the initialisation is completed
+	sem_wait(&threads.connection_sem);
+
 	val = init_accept_socket(port);
 	if (val == -1){
 		goto error_accept;

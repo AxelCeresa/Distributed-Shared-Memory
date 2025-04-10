@@ -204,6 +204,9 @@ int recv_rep_connection_owners(int fd){
 	pthread_cond_signal(&(threads.init_cond));
 	pthread_mutex_unlock(&threads.mutex);
 
+	// Unlock the accept thread signaling the end of the initialisation
+	sem_post(&threads.connection_sem);
+
 	return 0;
 }
 
