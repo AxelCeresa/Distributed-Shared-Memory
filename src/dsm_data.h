@@ -77,9 +77,9 @@ extern struct _threads {
     pthread_t message;          /* Thread dedicated to the reception of messages */
     pthread_mutex_t mutex;      /* Multi-thread lock for global variables */
     pthread_cond_t init_cond;   /* --- */
-    int pipe_message[2];                /* Pipe file descriptor */
+    int pipe_message[2];        /* Pipe file descriptor */
     int pipe_accept[2];
-    sem_t connection_sem;   /* Semaphore blocking the accept thread while initialisation is not completed*/
+    sem_t connection_sem;       /* Semaphore blocking the accept thread while initialisation is not completed*/
 } threads;
 
 

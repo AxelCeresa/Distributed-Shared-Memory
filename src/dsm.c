@@ -235,6 +235,9 @@ void *init_dsm(char *ip, unsigned short port, size_t size){
 		return NULL;
 	}
 
+	// Unlock the accept thread
+	sem_post(&threads.connection_sem);
+	
 	return dsm.addr;
 }
 
