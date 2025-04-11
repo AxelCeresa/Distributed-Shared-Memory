@@ -1,7 +1,7 @@
 #include "dsm_data.h"
 #include "message.h"
 #include "network.h"
-
+#include <stdlib.h>
 
 /* Send the message TAG and the clock
  * header used in most of the following functions */
@@ -180,34 +180,56 @@ int send_invalidate(int id_page) {
 /* we need to check these ones, protocol & implementation */
 
 
-int send_end(int *id_pages, char **pages){
+int send_end(){
 	int check;
 
-	for(int i = 1; i < dsm.nb_sites; i++) {
+	if (dsm.nb_sites == 1){
+		return 0;
+	}
+
+	// Calculation of the pages I own
+	int i, j = 0;
+	int nb_page_owned = 0;
+	char *page_addr;
+	int *tab_page_id_owned = (int *) malloc(page_infos.nb_pages*sizeof(int));
+
+	for (i = 0; i < page_infos.nb_pages; i++){
+		if (page_infos.owners[i] == 0){
+			nb_page_owned++;
+			tab_page_id_owned[j] = i;
+			j++;
+		}
+	}
+	
+	for(i = 1; i < dsm.nb_sites; i++) {
 		check = send_header(dsm.fd_list[i], END);
-		if(check < 0) return check;
+		if(check < 0) goto error_message_send;
 
 		check = full_write(dsm.fd_list[i], &page_infos.nb_pages, sizeof(int));
-		if (check < 0) return check;
+		if (check < 0) goto error_message_send;
 
-		for (int j = 0; j < page_infos.nb_pages; j++){
-			check = full_write(dsm.fd_list[i], id_pages+j, sizeof(int));
-			if (check < 0) return check;
+		for (int j = 0; j < nb_page_owned; j++){
+			check = full_write(dsm.fd_list[i], tab_page_id_owned+j, sizeof(int));
+			if (check < 0) goto error_message_send;
 
-			check = full_write(dsm.fd_list[i], pages[j], page_infos.PAGE_SIZE);
-			if (check < 0) return check;
+			page_addr = dsm.addr + (tab_page_id_owned[j] * page_infos.PAGE_SIZE);
+			check = full_write(dsm.fd_list[i], page_addr, page_infos.PAGE_SIZE);
+			if (check < 0) goto error_message_send;
 		}
 	}
 
+	free(tab_page_id_owned);
 	return 0;
+
+error_message_send:
+	free(tab_page_id_owned);
+	return check;
 }
 
 
 int send_panic() {
-	msg_t message = PANIC;
 	for(int i = 1; i < dsm.nb_sites; i++) {
-		full_write(dsm.fd_list[i], &message, sizeof(msg_t));
-		full_write(dsm.fd_list[i], &(dsm.clock), sizeof(uint64_t));
+		send_header(dsm.fd_list[i], PANIC);
 	}
 	return 0;
 }
