@@ -358,39 +358,44 @@ void finalize_dsm() {
 		exit(1);
 	}
 
-	// Calculation of the pages I own
-	int i;
-	int nb_page_owned = 0;
 	pthread_mutex_lock(&threads.mutex);
-	for (i = 0; i < page_infos.nb_pages; i++){
-		if (page_infos.owners[i] == 0){
-			nb_page_owned++;
+
+	// Check if site is not the last one in the dsm
+	if(dsm.nb_sites > 1) {
+		// Calculation of the pages I own
+		int i;
+		int nb_page_owned = 0;
+		for (i = 0; i < page_infos.nb_pages; i++){
+			if (page_infos.owners[i] == 0){
+				nb_page_owned++;
+			}
 		}
-	}
-	int tab_page_id_owned[nb_page_owned];
-	char* tab_page_owned[nb_page_owned];
-	int j = 0;
-	for (i = 0; i < page_infos.nb_pages; i++){
-		if (page_infos.owners[i] == 0){
-			tab_page_id_owned[j] = i;
-			char* page_addr = dsm.addr + (i * page_infos.PAGE_SIZE);
-			tab_page_owned[j] = malloc(page_infos.PAGE_SIZE);
-			memcpy(tab_page_owned[j], page_addr, page_infos.PAGE_SIZE);
-			j++;
+		int tab_page_id_owned[nb_page_owned];
+		char* tab_page_owned[nb_page_owned];
+		int j = 0;
+		for (i = 0; i < page_infos.nb_pages; i++){
+			if (page_infos.owners[i] == 0){
+				tab_page_id_owned[j] = i;
+				char* page_addr = dsm.addr + (i * page_infos.PAGE_SIZE);
+				tab_page_owned[j] = malloc(page_infos.PAGE_SIZE);
+				memcpy(tab_page_owned[j], page_addr, page_infos.PAGE_SIZE);
+				j++;
+			}
+		}
+
+		// Send message end
+		for (i = 1; i < dsm.nb_sites; i++){
+			dsm.clock++;
+			send_end(tab_page_id_owned, tab_page_owned);
+		}
+
+		// free ressources
+		for (i = 0; i < nb_page_owned; i++){
+			free(tab_page_owned[i]);
 		}
 	}
 
-	// Send message end
-	for (i = 1; i < dsm.nb_sites; i++){
-		dsm.clock++;
-		send_end(tab_page_id_owned, tab_page_owned);
-	}
 	pthread_mutex_unlock(&threads.mutex);
-
-	// free ressources
-	for (i = 0; i < nb_page_owned; i++){
-		free(tab_page_owned[i]);
-	}
 
 	// No panic
 	clean(true);
