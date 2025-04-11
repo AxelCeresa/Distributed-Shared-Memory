@@ -152,6 +152,7 @@ int recv_rep_connection(int fd) {
 	}
 
 	// Get the owners and clocks of the pages
+	dsm.clock++;
 	check = send_req_connection_owners(fd);
 	if (check < 0) return check;
 
@@ -246,20 +247,25 @@ int recv_req_mutex(int fd, uint64_t request_clock) {
 
 	/* according to reader-writer problem, if the two sites are
 	   requesting read-only area, answer yes */
-	if(dsm_mutex.access_mode == MODE_READ && mode == MODE_READ)
+	if(dsm_mutex.access_mode == MODE_READ && mode == MODE_READ) {
+		dsm.clock++;
 		return send_rep_mutex(fd);
+	}
 
 	switch(dsm_mutex.status) {
 		case NOT_REQUESTING:
+			dsm.clock++;
 			return send_rep_mutex(fd);
 
 		case REQUESTING:
 			priority = (dsm.clock < request_clock ||
 						(dsm.clock == request_clock && addr_cmp(fd)));
 
-			if(!priority)
+			if(!priority) {
+				dsm.clock++;
 				return send_rep_mutex(fd);
-
+			}
+				
 			/* there is no (break) nor (return) because intended behavior
 			 * at this point is the same as IN_CS: the switch follows */
 
@@ -269,6 +275,7 @@ int recv_req_mutex(int fd, uint64_t request_clock) {
 				dsm_mutex.size_wait_list++;
 				return 0;
 			} else {
+				dsm.clock++;
 				return send_rep_mutex(fd);
 			}
 	}
@@ -302,17 +309,16 @@ int recv_req_page(int fd) {
 	check = full_read(fd, &id_page, sizeof(int));
 	if(check < 0) return check;
 
-	void *addr = dsm.addr + (id_page * page_infos.PAGE_SIZE);
-
 	pthread_mutex_lock(&(threads.mutex));
-	check = full_write(fd, addr, page_infos.PAGE_SIZE);
+	dsm.clock++;
+	check = send_rep_page(fd, id_page);
 	pthread_mutex_unlock(&(threads.mutex));
 
 	return (check < 0) ? check : 0;
 }
 
 
-/* Ask for the content of a page owned by someone else */
+/* Receive the content of a page owned by someone else */
 int recv_rep_page(int fd) {
 	int id_page, check;
 

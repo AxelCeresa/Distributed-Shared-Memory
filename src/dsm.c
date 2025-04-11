@@ -292,6 +292,8 @@ int lock_dsm(void *addr, char mode, uint64_t size) {
 	dsm_mutex.dsm_requested[0] = offset;
 	dsm_mutex.dsm_requested[1] = offset + size;
 	dsm_mutex.nb_answer = dsm.nb_sites - 1;
+	dsm_mutex.id_page_begin = offset / page_infos.PAGE_SIZE;
+	dsm_mutex.id_page_end =  (offset + size ) / page_infos.PAGE_SIZE;
 
 	for(int i = 0; i < dsm.nb_sites; i++) {
 		check = send_req_mutex(dsm.fd_list[i]);
@@ -325,8 +327,6 @@ int unlock_dsm() {
 	pthread_mutex_lock(&threads.mutex);
 
 	if (dsm_mutex.access_mode == MODE_WRITE){
-		dsm_mutex.id_page_begin = dsm_mutex.dsm_requested[0] / page_infos.PAGE_SIZE;
-		dsm_mutex.id_page_end = dsm_mutex.dsm_requested[1] / page_infos.PAGE_SIZE;
 		for (int i = dsm_mutex.id_page_begin; i <= dsm_mutex.id_page_end; i++){
 			page_infos.clock[i]++;
 			check = send_invalidate(i);
@@ -338,7 +338,6 @@ int unlock_dsm() {
 	}
 
 
-	pthread_mutex_lock(&threads.mutex);
 	dsm_mutex.status = NOT_REQUESTING;
 	for (int i = 0; i < dsm_mutex.size_wait_list; i++){
 		dsm.clock++;
@@ -383,6 +382,7 @@ void finalize_dsm() {
 
 	// Send message end
 	for (i = 1; i < dsm.nb_sites; i++){
+		dsm.clock++;
 		send_end(tab_page_id_owned, tab_page_owned);
 	}
 	pthread_mutex_unlock(&threads.mutex);
