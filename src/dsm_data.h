@@ -3,13 +3,8 @@
 
 
 #include <arpa/inet.h>
-#include <netinet/in.h>
 #include <pthread.h>
 #include <semaphore.h>
-#include <stdbool.h>
-#include <stdint.h>
-#include <sys/mman.h>
-#include <stdio.h>
 
 
 #define MAX_USER		10
@@ -80,16 +75,8 @@ extern struct _threads {
     int pipe_message[2];        /* Pipe file descriptor */
     int pipe_accept[2];
     sem_t connection_sem;       /* Semaphore blocking the accept thread while initialisation is not completed*/
+    bool wait_handler;
 } threads;
-
-
-/* Flags related to the signal transmission */
-extern struct _sig_infos {
-	bool sigint;			/* SIGINT received */
-	bool sigusr1;		   	/* SIGUSR1 received */
-	bool sigusr2;		   	/* SIGUSR2 received */
-	int fd;				 	/* PANIC message received (stores the sender's file descriptor */
-} sig_infos;
 
 
 extern bool end;    /* --- */

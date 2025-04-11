@@ -1,7 +1,8 @@
+#include <stdlib.h>
+#include <stdbool.h>
 #include "dsm_data.h"
 #include "message.h"
 #include "network.h"
-#include <stdlib.h>
 
 /* Send the message TAG and the clock
  * header used in most of the following functions */
@@ -48,7 +49,7 @@ int send_rep_connection(int fd) {
 	check = full_write(fd, &(dsm.nb_sites), sizeof(int));
 	if (check < 0) return check;
 
-	for(int i = 0; i < dsm.nb_sites; i++) {
+	for(int i = 0; i < dsm.nb_sites-1; i++) {
 		port = htons(dsm.addr_list[i].sin_port);
         ip = htonl(dsm.addr_list[i].sin_addr.s_addr);
 
@@ -81,6 +82,8 @@ int send_rep_connection_owners(int fd){
 
 	check = full_write(fd, page_infos.clock, sizeof(int) * page_infos.nb_pages);
 	if (check < 0) return check;
+
+	sem_post(&threads.connection_sem);
 
 	return 0;
 }
@@ -227,7 +230,15 @@ error_message_send:
 }
 
 
-int send_panic() {
+int send_panic(bool recv) {
+
+	// If PANIC received, just send an other PANIC to the last site in case he is in a
+	// connection process
+	if (recv == true){
+		send_header(dsm.fd_list[dsm.nb_sites-1], PANIC);
+		return 0;
+	}
+
 	for(int i = 1; i < dsm.nb_sites; i++) {
 		send_header(dsm.fd_list[i], PANIC);
 	}

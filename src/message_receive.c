@@ -3,8 +3,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <stdbool.h>
+#include <sys/mman.h>
 #include "dsm_data.h"
-#include "message_receive.h"
 #include "message_send.h"
 #include "network.h"
 
@@ -26,26 +27,6 @@ static inline int addr_cmp(int fd) {
 			(dsm.addr_list->sin_port == other->sin_port && dsm.addr_list->sin_addr.s_addr <= other->sin_addr.s_addr)); 
 }
 
-/* Adapts the dsm.fd_list, dsm.addr_list and page_infos.owners tabs according to the end of fd */
-static inline void update_tabs(int fd){
-	bool found = false;
-	for (int i = 1; i < dsm.nb_sites; i++){
-		if (found == true){
-			dsm.fd_list[i-1] = dsm.fd_list[i];
-			dsm.addr_list[i-1] = dsm.addr_list[i];
-			continue;
-		}
-        if (dsm.fd_list[i] == fd){
-            found = true;
-			for (int j = 0; j < page_infos.nb_pages; j++){
-				if (page_infos.owners[j] > i){
-					page_infos.owners[j]--;
-				}
-			}
-        }
-    }
-    dsm.nb_sites--;
-}
 
 /* All these functions are only used in
  * the switch of thread_fn_message() */
@@ -63,10 +44,8 @@ if not, unlock and just return send_rep_connection(fd) */
 int recv_req_connection(int fd) {
 	int check;
 
-	pthread_mutex_lock(&(threads.mutex));
 	dsm.clock++;
 	check = send_rep_connection(fd);
-	pthread_mutex_unlock(&(threads.mutex));
 
 	return check;
 }
@@ -78,8 +57,6 @@ int recv_req_connection(int fd) {
 int recv_rep_connection(int fd) {
 	int check, filedesc;
 
-	pthread_mutex_lock(&(threads.mutex));
-
 	check = full_read(fd, &dsm.size, sizeof(uint64_t));
 	if (check < 0) return check;
 
@@ -87,17 +64,16 @@ int recv_rep_connection(int fd) {
 	if(check < 0) return check;
 
 	/* Compute the total number of pages in the DSM */
-
-	/* ERROR : if the addr start in end of a page, and if the memory is not divisible by PAGE_SIZE, 
-	   we can end up with 2 pages more not only one */
 	page_infos.nb_pages = dsm.size / page_infos.PAGE_SIZE;
 	page_infos.nb_pages += ((dsm.size % page_infos.PAGE_SIZE) > 0 ? 1 : 0);
-	page_infos.owners = malloc(sizeof(int) * page_infos.nb_pages);
-	page_infos.clock = malloc(sizeof(int) * page_infos.nb_pages);
 
-	if(page_infos.owners == NULL || page_infos.clock == NULL) {
+	page_infos.owners = malloc(sizeof(int) * page_infos.nb_pages);
+	if (page_infos.owners == NULL){
+		return -1;
+	}
+	page_infos.clock = malloc(sizeof(int) * page_infos.nb_pages);
+	if(page_infos.clock == NULL) {
 		free(page_infos.owners);
-		free(page_infos.clock);
 		return -1;
 	}
 
@@ -110,7 +86,7 @@ int recv_rep_connection(int fd) {
 	// Fetch the networks' id of the other sites
 	uint16_t port;
 	uint32_t ip;
-	for (int i = 0; i < dsm.nb_sites; i++){
+	for (int i = 1; i < dsm.nb_sites; i++){
 
 		check = full_read(fd, &port, sizeof(uint16_t));
 		if (check < 0) return check;
@@ -118,13 +94,12 @@ int recv_rep_connection(int fd) {
 		check = full_read(fd, &ip, sizeof(uint32_t));
 		if (check < 0) return check;
 
-		dsm.addr_list[i+1].sin_family = AF_INET;
-		dsm.addr_list[i+1].sin_port = ntohs(port);
-        dsm.addr_list[i+1].sin_addr.s_addr = ntohl(ip);
+		dsm.addr_list[i].sin_family = AF_INET;
+		dsm.addr_list[i].sin_port = ntohs(port);
+        dsm.addr_list[i].sin_addr.s_addr = ntohl(ip);
 		
 	}
 
-	dsm.nb_sites++;
 	dsm.fd_list[1] = fd;
 	
 	dsm.addr = mmap(0, dsm.size, PROT_NONE, MAP_ANONYMOUS, -1, 0);
@@ -156,7 +131,6 @@ int recv_rep_connection(int fd) {
 	check = send_req_connection_owners(fd);
 	if (check < 0) return check;
 
-	pthread_mutex_unlock(&(threads.mutex));
 	return 0;
 }
 
@@ -164,10 +138,8 @@ int recv_rep_connection(int fd) {
 int recv_req_connection_owners(int fd){
 	int check;
 
-	pthread_mutex_lock(&(threads.mutex));
 	dsm.clock++;
 	check = send_rep_connection_owners(fd);
-	pthread_mutex_unlock(&(threads.mutex));
 
 	return check;
 }
@@ -186,8 +158,6 @@ int recv_rep_connection_owners(int fd){
 	check = full_read(fd, clock_page, sizeof(int)*page_infos.nb_pages);
 	if (check < 0) return check;
 
-	pthread_mutex_lock(&threads.mutex);
-
 	// Check if an invalidate has been received
 	for (int i = 0; i < page_infos.nb_pages; i++){
 		if (page_infos.clock[i] < clock_page[i]){
@@ -203,7 +173,6 @@ int recv_rep_connection_owners(int fd){
 
 	// Wakeup the main thread
 	pthread_cond_signal(&(threads.init_cond));
-	pthread_mutex_unlock(&threads.mutex);
 
 	// Unlock the accept thread signaling the end of the initialisation
 	sem_post(&threads.connection_sem);
@@ -298,13 +267,12 @@ int recv_req_mutex(int fd, uint64_t request_clock) {
 /* Called if a foreign site accepted our request of critical section
  * checks & update the counting variable of "request granted" */
 int recv_rep_mutex(int fd) {
-	pthread_mutex_lock(&(threads.mutex));
+
 	dsm_mutex.nb_answer--;
 
 	if(dsm_mutex.nb_answer == 0)
 		pthread_cond_signal(&(dsm_mutex.access_cond));
 
-	pthread_mutex_unlock(&(threads.mutex));
 	return 0;
 }
 
@@ -321,10 +289,8 @@ int recv_req_page(int fd) {
 	check = full_read(fd, &id_page, sizeof(int));
 	if(check < 0) return check;
 
-	pthread_mutex_lock(&(threads.mutex));
 	dsm.clock++;
 	check = send_rep_page(fd, id_page);
-	pthread_mutex_unlock(&(threads.mutex));
 
 	return (check < 0) ? check : 0;
 }
@@ -344,11 +310,9 @@ int recv_rep_page(int fd) {
 		return check;
 	}
 
-	pthread_mutex_lock(&(threads.mutex));
 	check = full_read(fd, addr, page_infos.PAGE_SIZE);
 	page_infos.owners[id_page] = 0;
 	pthread_cond_signal(&(page_infos.page_cond));
-	pthread_mutex_unlock(&(threads.mutex));
 
 	return check;
 }
@@ -408,22 +372,35 @@ int recv_end(int fd) {
 			return check;
 		}
 
-		pthread_mutex_lock(&(threads.mutex));
 		memcpy(addr, page, page_infos.PAGE_SIZE);
 		page_infos.owners[id_page] = 0;
-		pthread_mutex_unlock(&(threads.mutex));
 	}
-
-	pthread_mutex_lock(&(threads.mutex));
 	
 	// Decalage des fd car simplifie TOUT le code
-	update_tabs(fd);
+	bool found = false;
+	for (int i = 1; i < dsm.nb_sites; i++){
+		if (found == true){
+			dsm.fd_list[i-1] = dsm.fd_list[i];
+			dsm.addr_list[i-1] = dsm.addr_list[i];
+			continue;
+		}
+        if (dsm.fd_list[i] == fd){
+            found = true;
+			for (int j = 0; j < page_infos.nb_pages; j++){
+				if (page_infos.owners[j] > i){
+					page_infos.owners[j]--;
+				}
+			}
+        }
+    }
+    dsm.nb_sites--;
+	shutdown(fd, 2);
+	close(fd);
 
 	// Send an update for the poll_list
 	char buf = 'U';
 	check = write(threads.pipe_message[1], &buf, 1);
 	if (check < 0) return check;
 
-	pthread_mutex_unlock(&(threads.mutex));
 	return 0;
 }

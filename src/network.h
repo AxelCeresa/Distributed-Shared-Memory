@@ -1,8 +1,6 @@
 #ifndef __NETWORK_H__
 #define __NETWORK_H__
 
-
-#include <stddef.h>
 #include <sys/types.h>
 
 #define MAX_WAITING 10

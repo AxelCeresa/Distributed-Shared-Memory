@@ -2,6 +2,8 @@
 #include <pthread.h>
 #include <signal.h>
 #include <unistd.h>
+#include <stdio.h>
+#include <stdbool.h>
 #include "dsm_data.h"
 #include "message.h"
 #include "message_receive.h"
@@ -25,7 +27,7 @@ static int (*msg_handler[MAX_MSG_T])(int fd) = {
 };
 
 void *thread_fn_message(void *arg){
-	int i, retval;
+	int i, retval, check;
 	struct pollfd poll_list[MAX_USER];
 
 	// Just the main thread has to execute the handler of SIGSEGV
@@ -87,19 +89,24 @@ void *thread_fn_message(void *arg){
 
 				switch(msg) {
 
-					case PANIC:			/* */
+					case PANIC:
 						pthread_mutex_lock(&threads.mutex);
-						sig_infos.fd = dsm.fd_list[i];
+						send_panic(true);
 						pthread_mutex_unlock(&threads.mutex);
 						goto error_message;
 
 					case REQ_MUTEX:
-						if (recv_req_mutex(dsm.fd_list[i], received_clock) < 0)
-							goto error_message;
+						pthread_mutex_lock(&threads.mutex);
+						check = recv_req_mutex(dsm.fd_list[i], received_clock);
+						pthread_mutex_unlock(&threads.mutex);
+						if (check < 0) goto error_message;
+						break;
 
 					default:			/* by default, calls a function dedicated to the msg tag */
-						if(msg_handler[msg](dsm.fd_list[i]) < 0)
-							goto error_message;
+						pthread_mutex_lock(&threads.mutex);
+						check = msg_handler[msg](dsm.fd_list[i]);
+						pthread_mutex_unlock(&threads.mutex);
+						if (check < 0) goto error_message;
 				}
 			} 
 			i++;
@@ -108,7 +115,11 @@ void *thread_fn_message(void *arg){
 	return NULL;
 
 error_message: /* Error handler : cleanup & exit() */
+	pthread_mutex_lock(&threads.mutex);
 	end = true;
+	if (threads.wait_handler == true)
+		pthread_cond_signal(&page_infos.page_cond);
+	pthread_mutex_unlock(&threads.mutex);
 	return NULL;
 }
 
@@ -165,6 +176,9 @@ void* thread_fn_accept(void* arg){
 				goto error_accept;
 			}
 
+			// We block the entrance of an other site
+			sem_wait(&threads.connection_sem);
+
 			pthread_mutex_lock(&threads.mutex);
 			dsm.fd_list[dsm.nb_sites] = fd;
 			dsm.addr_list[dsm.nb_sites].sin_family = AF_INET;
@@ -196,6 +210,10 @@ void* thread_fn_accept(void* arg){
 
 
 error_accept: /* Error handler : cleanup & exit() */
+	pthread_mutex_lock(&threads.mutex);
 	end = true;
+	if (threads.wait_handler == true)
+		pthread_cond_signal(&page_infos.page_cond);
+	pthread_mutex_unlock(&threads.mutex);
 	return NULL;
 }

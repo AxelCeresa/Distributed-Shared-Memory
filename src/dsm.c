@@ -5,6 +5,8 @@
 #include <sys/socket.h>
 #include <unistd.h>
 #include <stdlib.h>
+#include <stdio.h>
+#include <stdbool.h>
 #include "dsm.h"
 #include "dsm_data.h"
 #include "message_send.h"
@@ -21,7 +23,6 @@ struct _dsm dsm;
 struct _page_infos page_infos;
 struct _mutex dsm_mutex;
 struct _threads threads;
-struct _sig_infos sig_infos = {false, false, false, -1};
 
 bool end = false;
 
@@ -52,20 +53,35 @@ static void handler_sigsegv(int sig, siginfo_t *si, void *unused){
 		sigemptyset(&sa.sa_mask);
 		sa.sa_handler = SIG_DFL;
 		if (sigaction(SIGSEGV, &sa, NULL) == -1){
-			end = true;
-			return;
+			exit(1);
 		}
+
+		return;
 	}
 
 	int id_page = ((addr - dsm.addr) / page_infos.PAGE_SIZE);
 	
 	pthread_mutex_lock(&threads.mutex);
+
+	if (page_infos.owners[id_page] == 0 || page_infos.owners[id_page] == -1){
+		void *addr = dsm.addr + (id_page * page_infos.PAGE_SIZE);
+		int check = mprotect(addr, 20, PROT_READ | PROT_WRITE);
+		pthread_mutex_unlock(&threads.mutex);
+		if(check == -1) {
+			end = true;
+			return;
+		}
+		return;
+	}
+
 	dsm.clock++;
 	if(send_req_page(dsm.fd_list[page_infos.owners[id_page]], id_page) < 0)
 		end = true;
 
 	/* Wait for the page */
+	threads.wait_handler = true;
 	pthread_cond_wait(&(page_infos.page_cond), &(threads.mutex));
+	threads.wait_handler = false;
 
 	/*  */
 	if(dsm_mutex.access_mode == MODE_WRITE) {
@@ -92,8 +108,8 @@ static int initialisation(char *ip, unsigned short port) {
 
 	/* Check the network format */
 	dsm.addr_list[0].sin_family = AF_INET;
-	dsm.addr_list[0].sin_port = port;
-	dsm.addr_list[0].sin_addr = inaddr;
+	//dsm.addr_list[0].sin_port = port;
+	//dsm.addr_list[0].sin_addr = inaddr;
 
 	/* put SIGSEGV handler */
 	struct sigaction sa = {0};
@@ -114,35 +130,54 @@ static int initialisation(char *ip, unsigned short port) {
 	check = pipe(threads.pipe_accept);
 	if(check == -1) {
 		perror("pipe");
-		return -1;
+		goto error_initialisation1;
 	}
 
 	/* Initialization of struct _dsm dsm */
 	dsm.clock = 0;
 	dsm.nb_sites = 1;
 
+	/* Initialization to facilitate the clean */
+	dsm.addr = NULL;
+	page_infos.owners = NULL;
+	page_infos.clock = NULL;
+	for (int i = 0; i < MAX_USER; i++){
+		dsm.fd_list[i] = -1;
+	}
+
 	dsm_mutex.status = NOT_REQUESTING;
+	threads.wait_handler = false;
 
 	// Initialization of the threads' ressources
 	pthread_mutex_init(&threads.mutex, NULL);
 	pthread_cond_init(&threads.init_cond, NULL);
 	pthread_cond_init(&dsm_mutex.access_cond, NULL);
 	pthread_cond_init(&page_infos.page_cond, NULL);
-	sem_init(&threads.connection_sem, 1, 0);
+	sem_init(&threads.connection_sem, 0, 0);
 
 	// Creation of the threads
 	check = pthread_create(&threads.accept, NULL, thread_fn_accept, &port);
 	if(check != 0) {
 		perror("pthread_create");
-		return check;
+		goto error_initialisation2;
 	}
 	check = pthread_create(&threads.message, NULL, thread_fn_message, NULL);
 	if(check != 0) {
 		perror("pthread_create");
-		return check;
+		goto error_initialisation2;
 	}
 
 	return 0;
+
+error_initialisation2:
+	close(threads.pipe_accept[0]);
+	close(threads.pipe_accept[1]);
+
+error_initialisation1:
+	close(threads.pipe_message[0]);
+	close(threads.pipe_message[1]);
+	return check;
+
 }
 
 
@@ -154,7 +189,7 @@ static void clean(bool panic) {
 	// If panic -> alert the other sites
 	if (panic == true){
 		pthread_mutex_lock(&threads.mutex);
-		send_panic();
+		send_panic(false);
 		pthread_mutex_unlock(&threads.mutex);
 	}
 	
@@ -174,18 +209,27 @@ static void clean(bool panic) {
 	pthread_cond_destroy(&threads.init_cond);
 	sem_destroy(&threads.connection_sem);
 
-	// close sockets and filedescriptors
-	for(i = 0; i < dsm.nb_sites; i++) {
-		shutdown(dsm.fd_list[i], SHUT_RDWR);
-		close(dsm.fd_list[i]);
-	}
+	// close pipes
+	close(threads.pipe_message[0]);
+	close(threads.pipe_message[1]);
+	close(threads.pipe_accept[0]);
+	close(threads.pipe_accept[1]);
 
 	// free page_infos.owners and page_infos.clock
 	free(page_infos.owners);
 	free(page_infos.clock);
 
 	// unmmap the DSM
+	if (dsm.addr == NULL) return;
 	munmap(dsm.addr, dsm.size);
+
+	// close sockets and filedescriptors
+	for(i = 0; i < dsm.nb_sites; i++) {
+		if (dsm.fd_list[i] != -1){
+			shutdown(dsm.fd_list[i], SHUT_RDWR);
+			close(dsm.fd_list[i]);
+		}
+	}
 }
 
 
@@ -242,7 +286,8 @@ void *init_dsm(char *ip, unsigned short port, size_t size){
 }
 
 
-void *connect_dsm(char* ip, unsigned short port){
+// Voir adresse IP
+void *connect_dsm(char *ip, unsigned short port, unsigned short accept_port){
 	page_infos.PAGE_SIZE = getpagesize();
 
 	if(initialisation(ip, port) != 0)
@@ -252,8 +297,8 @@ void *connect_dsm(char* ip, unsigned short port){
 	int fd = init_communication_socket(dsm.addr_list[0].sin_addr.s_addr, port);
 
 	if(fd < 0 || send_req_connection(fd) < 0) {
-		clean(true);
 		pthread_mutex_unlock(&threads.mutex);
+		clean(true);
 		return NULL;
 	}
 
@@ -265,6 +310,9 @@ void *connect_dsm(char* ip, unsigned short port){
 	}
 
 	pthread_mutex_unlock(&threads.mutex);
+
+	// Unlock the accept thread
+	sem_post(&threads.connection_sem);
 	
 	return dsm.addr; 
 }
@@ -365,5 +413,5 @@ void finalize_dsm() {
 	pthread_mutex_unlock(&threads.mutex);
 
 	// No panic
-	clean(true);
+	clean(false);
 }

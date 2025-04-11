@@ -15,7 +15,7 @@
 void *init_dsm(char *ip, unsigned short port, size_t size);
 
 /* Connect to an existing DSM */
-void *connect_dsm(char *ip, unsigned short port);
+void *connect_dsm(char *ip, unsigned short port, unsigned short accept_port);
 
 /* ask for a mutex on the memory area starting 
    at addr, of size bytes. The mode defines the
