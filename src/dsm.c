@@ -186,6 +186,7 @@ static void clean(bool panic) {
 	// If panic -> alert the other sites
 	if (panic == true){
 		pthread_mutex_lock(&threads.mutex);
+		dsm.clock++;
 		send_panic(false);
 		pthread_mutex_unlock(&threads.mutex);
 	}
@@ -294,6 +295,7 @@ void *connect_dsm(char *ip, unsigned short port, unsigned short accept_port){
 	pthread_mutex_lock(&threads.mutex);
 	int fd = init_communication_socket(dsm.addr_list[0].sin_addr.s_addr, port);
 
+	dsm.clock++;
 	if(fd < 0 || send_req_connection(fd) < 0) {
 		pthread_mutex_unlock(&threads.mutex);
 		clean(true);
@@ -376,6 +378,7 @@ int unlock_dsm() {
 
 	if (dsm_mutex.access_mode == MODE_WRITE){
 		for (int i = dsm_mutex.id_page_begin; i <= dsm_mutex.id_page_end; i++){
+			dsm.clock++;
 			page_infos.clock[i]++;
 			check = send_invalidate(i);
 			if (check < 0){

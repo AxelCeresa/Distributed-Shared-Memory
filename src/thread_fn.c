@@ -99,6 +99,7 @@ void *thread_fn_message(void *arg){
 				switch(msg) {
 
 					case PANIC:
+						dsm.clock++;
 						send_panic(true);
 						pthread_mutex_unlock(&threads.mutex);
 						goto error_message;
