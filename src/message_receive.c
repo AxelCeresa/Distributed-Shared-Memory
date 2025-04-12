@@ -197,16 +197,16 @@ static inline int mem_overlap(int mode, uint64_t area[2]) {
 		int begin_page = area[0] / page_infos.PAGE_SIZE;
 		int end_page = area[1] / page_infos.PAGE_SIZE;
 
-		left_bound_overlap = begin_page >= dsm_mutex.id_page_begin && begin_page <= dsm_mutex.id_page_end;
-		right_bound_overlap = end_page >= dsm_mutex.id_page_begin && end_page <= dsm_mutex.id_page_end;
+		left_bound_overlap = (begin_page >= dsm_mutex.id_page_begin) && (begin_page <= dsm_mutex.id_page_end);
+		right_bound_overlap = (end_page >= dsm_mutex.id_page_begin) && (end_page <= dsm_mutex.id_page_end);
 
 		return left_bound_overlap || right_bound_overlap;
 
 	} else {
 		/* must compare directly area with 
 		dsm_mutex.dsm_requested bounds */
-		left_bound_overlap = (area[0] >= dsm_mutex.dsm_requested[0] && area[0] <= dsm_mutex.dsm_requested[1]);
-		right_bound_overlap = (area[1] >= dsm_mutex.dsm_requested[0] && area[1] <= dsm_mutex.dsm_requested[1]);
+		left_bound_overlap = (area[0] >= dsm_mutex.dsm_requested[0]) && (area[0] <= dsm_mutex.dsm_requested[1]);
+		right_bound_overlap = (area[1] >= dsm_mutex.dsm_requested[0]) && (area[1] <= dsm_mutex.dsm_requested[1]);
 
 		return left_bound_overlap || right_bound_overlap;
 				

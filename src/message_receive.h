@@ -2,7 +2,7 @@
 #define __MESSAGE_RECEIVE_H__
 
 
-#include "stdint.h"
+#include <stdint.h>
 
 /* NETWORK messages */
 int recv_req_connection(int fd);

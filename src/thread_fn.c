@@ -20,10 +20,10 @@ static inline uint64_t max(uint64_t a, uint64_t b) {
 
 static int (*msg_handler[MAX_MSG_T])(int fd) = {
 	recv_req_connection, recv_rep_connection,
-	NULL, NULL, NULL,
+	recv_req_connection_owners, recv_rep_connection_owners, NULL,
 	recv_rep_mutex, recv_req_page,
 	recv_rep_page, recv_invalidate,
-	recv_end, NULL, NULL
+	recv_end, NULL
 };
 
 void *thread_fn_message(void *arg){
@@ -37,12 +37,14 @@ void *thread_fn_message(void *arg){
     pthread_sigmask(SIG_BLOCK, &signal_set, NULL);
 
 	
+	pthread_mutex_lock(&threads.mutex);
 	poll_list[0].fd = threads.pipe_message[0];
 	poll_list[0].events = POLLIN;
 	for (i = 1; i < dsm.nb_sites; i++){
 		poll_list[i].fd = dsm.fd_list[i];
 		poll_list[i].events = POLLIN;
 	}
+	pthread_mutex_unlock(&threads.mutex);
 
 	while(end == false) {
 
@@ -59,12 +61,14 @@ void *thread_fn_message(void *arg){
 			}
 			if (buf == 'U'){
 				/* Update the list of file descriptor */
+				pthread_mutex_lock(&threads.mutex);
 				poll_list[0].fd = threads.pipe_message[0];
 				poll_list[0].events = POLLIN;
 				for(i = 1; i < dsm.nb_sites; i++) {
 					poll_list[i].fd = dsm.fd_list[i];
 					poll_list[i].events = POLLIN;
 				}
+				pthread_mutex_unlock(&threads.mutex);
 			}
 			continue;
 		}
@@ -75,39 +79,46 @@ void *thread_fn_message(void *arg){
 				msg_t msg;
 				uint64_t received_clock;
 
+				pthread_mutex_lock(&threads.mutex);
 				if(full_read(dsm.fd_list[i], &msg, sizeof(msg_t)) < 0 ||
-				   full_read(dsm.fd_list[i], &received_clock, sizeof(uint64_t)) < 0)
+				   full_read(dsm.fd_list[i], &received_clock, sizeof(uint64_t)) < 0){
+					pthread_mutex_unlock(&threads.mutex);
 					goto error_message;
+				}
 
 				/* Clock update */
 				dsm.clock = max(dsm.clock, received_clock) + 1;
 				retval--;
 
 				/* checks if the message tag is correct */
-				if(msg > MAX_MSG_T)
+				if(msg > MAX_MSG_T){
+					pthread_mutex_unlock(&threads.mutex);
 					goto error_message;
+				}
 
 				switch(msg) {
 
 					case PANIC:
-						pthread_mutex_lock(&threads.mutex);
 						send_panic(true);
 						pthread_mutex_unlock(&threads.mutex);
 						goto error_message;
 
 					case REQ_MUTEX:
-						pthread_mutex_lock(&threads.mutex);
 						check = recv_req_mutex(dsm.fd_list[i], received_clock);
-						pthread_mutex_unlock(&threads.mutex);
-						if (check < 0) goto error_message;
+						if (check < 0) {
+							pthread_mutex_unlock(&threads.mutex);
+							goto error_message;
+						}
 						break;
 
 					default:			/* by default, calls a function dedicated to the msg tag */
-						pthread_mutex_lock(&threads.mutex);
 						check = msg_handler[msg](dsm.fd_list[i]);
-						pthread_mutex_unlock(&threads.mutex);
-						if (check < 0) goto error_message;
+						if (check < 0) {
+							pthread_mutex_unlock(&threads.mutex);
+							goto error_message;
+						}
 				}
+				pthread_mutex_unlock(&threads.mutex);
 			} 
 			i++;
 		}
@@ -126,7 +137,6 @@ error_message: /* Error handler : cleanup & exit() */
 
 /***********************************Thread accept***********************************/
 
-/* renvoyer une demande de threads.mutex si on est resquesting (entourer d'un threads.threads.mutex aussi)*/
 void* thread_fn_accept(void* arg){
 	int val, fd, retval;
 	struct sockaddr_in sock;

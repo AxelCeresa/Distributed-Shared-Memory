@@ -66,6 +66,7 @@ static void handler_sigsegv(int sig, siginfo_t *si, void *unused){
 	if (page_infos.owners[id_page] == 0 || page_infos.owners[id_page] == -1){
 		void *addr = dsm.addr + (id_page * page_infos.PAGE_SIZE);
 		int check = mprotect(addr, 20, PROT_READ | PROT_WRITE);
+		page_infos.owners[id_page] = 0;
 		pthread_mutex_unlock(&threads.mutex);
 		if(check == -1) {
 			end = true;
@@ -75,20 +76,16 @@ static void handler_sigsegv(int sig, siginfo_t *si, void *unused){
 	}
 
 	dsm.clock++;
-	if(send_req_page(dsm.fd_list[page_infos.owners[id_page]], id_page) < 0)
+	if(send_req_page(dsm.fd_list[page_infos.owners[id_page]], id_page) < 0){
 		end = true;
+		return;
+	}
 
 	/* Wait for the page */
 	threads.wait_handler = true;
 	pthread_cond_wait(&(page_infos.page_cond), &(threads.mutex));
 	threads.wait_handler = false;
 
-	/*  */
-	if(dsm_mutex.access_mode == MODE_WRITE) {
-		for(int i = dsm_mutex.id_page_begin; i <= dsm_mutex.id_page_end; i++) {
-			page_infos.owners[i] = 0;
-		}
-	}
 	pthread_mutex_unlock(&threads.mutex);
 }
 
@@ -279,7 +276,8 @@ void *init_dsm(char *ip, unsigned short port, size_t size){
 		return NULL;
 	}
 
-	// Unlock the accept thread
+	// Unlock the accept thread and initiate the semaphore for later
+	sem_post(&threads.connection_sem);
 	sem_post(&threads.connection_sem);
 	
 	return dsm.addr;
@@ -311,7 +309,8 @@ void *connect_dsm(char *ip, unsigned short port, unsigned short accept_port){
 
 	pthread_mutex_unlock(&threads.mutex);
 
-	// Unlock the accept thread
+	// Unlock the accept thread and initiate the semaphore for later
+	sem_post(&threads.connection_sem);
 	sem_post(&threads.connection_sem);
 	
 	return dsm.addr; 
@@ -343,7 +342,8 @@ int lock_dsm(void *addr, char mode, uint64_t size) {
 	dsm_mutex.id_page_begin = offset / page_infos.PAGE_SIZE;
 	dsm_mutex.id_page_end =  (offset + size ) / page_infos.PAGE_SIZE;
 
-	for(int i = 0; i < dsm.nb_sites; i++) {
+	dsm.clock++;
+	for(int i = 1; i < dsm.nb_sites; i++) {
 		check = send_req_mutex(dsm.fd_list[i]);
 		if(check < 0) {
 			pthread_mutex_unlock(&threads.mutex);
@@ -387,8 +387,8 @@ int unlock_dsm() {
 
 
 	dsm_mutex.status = NOT_REQUESTING;
+	dsm.clock++;
 	for (int i = 0; i < dsm_mutex.size_wait_list; i++){
-		dsm.clock++;
 		check = send_rep_mutex(dsm_mutex.wait_list[i]);
 		if(check < 0) return check;
 	}
