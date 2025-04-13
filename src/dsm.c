@@ -138,9 +138,6 @@ static int initialisation(char *ip, unsigned short port) {
 	dsm.nb_sites = 1;
 
 	/* Initialization to facilitate the clean */
-	dsm.addr = NULL;
-	page_infos.owners = NULL;
-	page_infos.clock = NULL;
 	for (int i = 0; i < MAX_USER; i++){
 		dsm.fd_list[i] = -1;
 	}
@@ -246,7 +243,7 @@ void *init_dsm(char *ip, unsigned short port, size_t size){
 	page_infos.PAGE_SIZE = getpagesize();
 
 	// dsm initialisation
-	dsm.addr = mmap(0, size, PROT_NONE, MAP_ANONYMOUS, -1, 0);
+	dsm.addr = mmap(0, size, PROT_NONE, MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
 	if (dsm.addr == MAP_FAILED){
 		perror("mmap");
 		return NULL;
@@ -298,14 +295,20 @@ void *connect_dsm(char *ip, unsigned short port, unsigned short accept_port){
 	int check = inet_aton(ip, &inaddr);
 	if(check == 0) return NULL;
 
-	int fd = init_communication_socket(inaddr.s_addr, port);
-	dsm.fd_list[1] = fd;
-	dsm.nb_sites = 2;
-
 	if(initialisation(ip, port) != 0)
 		return NULL;
 
 	pthread_mutex_lock(&threads.mutex);
+
+	/* Initialization to facilitate the clean */
+	dsm.addr = NULL;
+	page_infos.owners = NULL;
+	page_infos.clock = NULL;
+
+	int fd = init_communication_socket(inaddr.s_addr, port);
+	dsm.fd_list[1] = fd;
+	dsm.nb_sites = 2;
+
 	dsm.clock++;
 	if(fd < 0 || send_req_connection(fd) < 0) {
 		pthread_mutex_unlock(&threads.mutex);

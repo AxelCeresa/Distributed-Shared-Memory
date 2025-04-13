@@ -100,7 +100,7 @@ int recv_rep_connection(int fd) {
 		
 	}
 	
-	dsm.addr = mmap(0, dsm.size, PROT_NONE, MAP_ANONYMOUS, -1, 0);
+	dsm.addr = mmap(0, dsm.size, PROT_NONE, MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
 	if (dsm.addr == MAP_FAILED){
 		perror("mmap");
 		return -1;

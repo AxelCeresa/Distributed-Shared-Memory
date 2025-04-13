@@ -18,7 +18,7 @@ static inline uint64_t max(uint64_t a, uint64_t b) {
 
 /************************************Thread Message*********************************/
 
-static int (*msg_handler[MAX_MSG_T])(int fd) = {
+static int (*msg_handler[MAX_MSG_T+1])(int fd) = {
 	recv_req_connection, recv_rep_connection,
 	recv_req_connection_owners, recv_rep_connection_owners, NULL,
 	recv_rep_mutex, recv_req_page,
