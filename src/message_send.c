@@ -83,6 +83,7 @@ int send_rep_connection_owners(int fd){
 	check = full_write(fd, page_infos.clock, sizeof(int) * page_infos.nb_pages);
 	if (check < 0) return check;
 
+	// End of the new connection, an other site can be accept
 	sem_post(&threads.connection_sem);
 
 	return 0;

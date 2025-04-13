@@ -45,6 +45,7 @@ static void handler_sigsegv(int sig, siginfo_t *si, void *unused){
 
 		if (end == true){
 			clean(true);
+			// _exit(1);
 		}
 
 		// Throw a new SIGSEGV
@@ -104,6 +105,8 @@ static int initialisation(char *ip, unsigned short port) {
 	if(check == 0) return -3;
 
 	/* Check the network format */
+
+	// IN WORK !!!!
 	dsm.addr_list[0].sin_family = AF_INET;
 	//dsm.addr_list[0].sin_port = port;
 	//dsm.addr_list[0].sin_addr = inaddr;
@@ -197,6 +200,7 @@ static void clean(bool panic) {
 	char buf = 'E';
 	write(threads.pipe_message[1], &buf, 1);
 	write(threads.pipe_accept[1], &buf, 1);
+	sem_post(&threads.connection_sem); // In case the accept thread is blocked
 	pthread_join(threads.message, NULL);
 	pthread_join(threads.accept, NULL);
 
@@ -287,14 +291,21 @@ void *init_dsm(char *ip, unsigned short port, size_t size){
 
 // Voir adresse IP
 void *connect_dsm(char *ip, unsigned short port, unsigned short accept_port){
+	struct in_addr inaddr;
 	page_infos.PAGE_SIZE = getpagesize();
+
+	/* Get the inet address from string */
+	int check = inet_aton(ip, &inaddr);
+	if(check == 0) return NULL;
+
+	int fd = init_communication_socket(inaddr.s_addr, port);
+	dsm.fd_list[1] = fd;
+	dsm.nb_sites = 2;
 
 	if(initialisation(ip, port) != 0)
 		return NULL;
 
 	pthread_mutex_lock(&threads.mutex);
-	int fd = init_communication_socket(dsm.addr_list[0].sin_addr.s_addr, port);
-
 	dsm.clock++;
 	if(fd < 0 || send_req_connection(fd) < 0) {
 		pthread_mutex_unlock(&threads.mutex);
@@ -343,6 +354,13 @@ int lock_dsm(void *addr, char mode, uint64_t size) {
 	dsm_mutex.nb_answer = dsm.nb_sites - 1;
 	dsm_mutex.id_page_begin = offset / page_infos.PAGE_SIZE;
 	dsm_mutex.id_page_end =  (offset + size ) / page_infos.PAGE_SIZE;
+
+	// if alone
+	if(dsm_mutex.nb_answer == 0){
+		dsm_mutex.status = IN_CS;
+		pthread_mutex_unlock(&threads.mutex);
+		return 0;
+	}
 
 	dsm.clock++;
 	for(int i = 1; i < dsm.nb_sites; i++) {
@@ -416,5 +434,6 @@ void finalize_dsm() {
 	pthread_mutex_unlock(&threads.mutex);
 
 	// No panic
+	end = true;
 	clean(false);
 }

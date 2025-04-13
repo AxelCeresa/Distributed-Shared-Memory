@@ -99,8 +99,6 @@ int recv_rep_connection(int fd) {
         dsm.addr_list[i].sin_addr.s_addr = ntohl(ip);
 		
 	}
-
-	dsm.fd_list[1] = fd;
 	
 	dsm.addr = mmap(0, dsm.size, PROT_NONE, MAP_ANONYMOUS, -1, 0);
 	if (dsm.addr == MAP_FAILED){
@@ -173,9 +171,6 @@ int recv_rep_connection_owners(int fd){
 
 	// Wakeup the main thread
 	pthread_cond_signal(&(threads.init_cond));
-
-	// Unlock the accept thread signaling the end of the initialisation
-	sem_post(&threads.connection_sem);
 
 	return 0;
 }
