@@ -145,6 +145,7 @@ static int initialisation(char *ip, unsigned short port) {
 
 	dsm_mutex.status = NOT_REQUESTING;
 	threads.wait_handler = false;
+	threads.listening_port = port;
 
 	// Initialization of the threads' ressources
 	// They never return an error code
@@ -157,7 +158,7 @@ static int initialisation(char *ip, unsigned short port) {
 	if (check == -1) goto error_initialisation2;
 
 	// Creation of the threads
-	check = pthread_create(&threads.accept, NULL, thread_fn_accept, &port);
+	check = pthread_create(&threads.accept, NULL, thread_fn_accept, NULL);
 	if(check != 0) {
 		perror("pthread_create");
 		goto error_initialisation3;

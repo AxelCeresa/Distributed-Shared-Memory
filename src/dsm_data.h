@@ -76,6 +76,7 @@ extern struct _threads {
     int pipe_accept[2];
     sem_t connection_sem;       /* Semaphore blocking the accept thread while initialisation is not completed*/
     bool wait_handler;
+    unsigned short listening_port;
 } threads;
 
 

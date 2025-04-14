@@ -142,7 +142,6 @@ void* thread_fn_accept(void* arg){
 	int val, fd, retval;
 	struct sockaddr_in sock;
 	socklen_t size_sock = sizeof(struct sockaddr_in);
-	int port = *((int *) arg);
 
 	// Just the main thread has to execute the handler of SIGSEGV
 	sigset_t signal_set;
@@ -153,7 +152,7 @@ void* thread_fn_accept(void* arg){
 	// Can take the semaphore only if the initialisation is completed
 	sem_wait(&threads.connection_sem);
 
-	val = init_accept_socket(port);
+	val = init_accept_socket(threads.listening_port);
 	if (val == -1){
 		goto error_accept;
 	}
