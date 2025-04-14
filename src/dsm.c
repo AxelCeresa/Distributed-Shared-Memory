@@ -1,4 +1,5 @@
 /* Library + handler & page management */
+#include <semaphore.h>
 #include <signal.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -101,15 +102,15 @@ static int initialisation(char *ip, unsigned short port) {
 	struct in_addr inaddr;
 
 	/* Get the inet address from string */
-	check = inet_aton(ip, &inaddr);
-	if(check == 0) return -3;
+	check = inet_pton(AF_INET, ip, &inaddr);
+	if(check != 1) return -1;
 
 	/* Check the network format */
 
 	// IN WORK !!!!
 	dsm.addr_list[0].sin_family = AF_INET;
 	//dsm.addr_list[0].sin_port = port;
-	//dsm.addr_list[0].sin_addr = inaddr;
+	//dsm.addr_list[0].sin_addr = ntohl(inaddr.s_addr);
 
 	/* put SIGSEGV handler */
 	struct sigaction sa = {0};
@@ -118,7 +119,7 @@ static int initialisation(char *ip, unsigned short port) {
 	sa.sa_sigaction = handler_sigsegv;
 	if(sigaction(SIGSEGV, &sa, NULL) == -1) {
 		perror("sigaction");
-		return -2;
+		return -1;
 	}
 
 	// Communication between threads
@@ -146,35 +147,42 @@ static int initialisation(char *ip, unsigned short port) {
 	threads.wait_handler = false;
 
 	// Initialization of the threads' ressources
+	// They never return an error code
 	pthread_mutex_init(&threads.mutex, NULL);
 	pthread_cond_init(&threads.init_cond, NULL);
 	pthread_cond_init(&dsm_mutex.access_cond, NULL);
 	pthread_cond_init(&page_infos.page_cond, NULL);
-	sem_init(&threads.connection_sem, 0, 0);
+
+	check = sem_init(&threads.connection_sem, 0, 0);
+	if (check == -1) goto error_initialisation2;
 
 	// Creation of the threads
 	check = pthread_create(&threads.accept, NULL, thread_fn_accept, &port);
 	if(check != 0) {
 		perror("pthread_create");
-		goto error_initialisation2;
+		goto error_initialisation3;
 	}
 	check = pthread_create(&threads.message, NULL, thread_fn_message, NULL);
 	if(check != 0) {
 		perror("pthread_create");
-		goto error_initialisation2;
+		goto error_initialisation3;
 	}
 
 	return 0;
 
+error_initialisation3:
+	sem_destroy(&threads.connection_sem);
 error_initialisation2:
+	pthread_mutex_destroy(&threads.mutex);
+	pthread_cond_destroy(&dsm_mutex.access_cond);
+	pthread_cond_destroy(&page_infos.page_cond);
+	pthread_cond_destroy(&threads.init_cond);
 	close(threads.pipe_accept[0]);
 	close(threads.pipe_accept[1]);
-
 error_initialisation1:
 	close(threads.pipe_message[0]);
 	close(threads.pipe_message[1]);
-	return check;
-
+	return -1;
 }
 
 
@@ -258,13 +266,10 @@ void *init_dsm(char *ip, unsigned short port, size_t size){
 	page_infos.clock = (int*) malloc(sizeof(int)*page_infos.nb_pages);
 
 	if (page_infos.owners == NULL){
-		munmap(dsm.addr, dsm.size);
-		return NULL;
+		goto error_init_dsm1;
 	}
 	if (page_infos.clock == NULL){
-		free(page_infos.owners);
-		munmap(dsm.addr, dsm.size);
-		return NULL;
+		goto error_init_dsm2;
 	}
 
 	for (int i = 0; i < page_infos.nb_pages; i++){
@@ -273,9 +278,8 @@ void *init_dsm(char *ip, unsigned short port, size_t size){
 	}
 
 	int check = initialisation(ip, port);
-	if(check != 0) {
-		clean(true);
-		return NULL;
+	if(check == -1) {
+		goto error_init_dsm3;
 	}
 
 	// Unlock the accept thread and initiate the semaphore for later
@@ -283,6 +287,14 @@ void *init_dsm(char *ip, unsigned short port, size_t size){
 	sem_post(&threads.connection_sem);
 	
 	return dsm.addr;
+
+error_init_dsm3:
+	free(page_infos.clock);
+error_init_dsm2:
+	free(page_infos.owners);
+error_init_dsm1:
+	munmap(dsm.addr, dsm.size);
+	return NULL;
 }
 
 
@@ -292,10 +304,10 @@ void *connect_dsm(char *ip, unsigned short port, unsigned short accept_port){
 	page_infos.PAGE_SIZE = getpagesize();
 
 	/* Get the inet address from string */
-	int check = inet_aton(ip, &inaddr);
-	if(check == 0) return NULL;
+	int check = inet_pton(AF_INET, ip, &inaddr);
+	if(check != 1) return NULL;
 
-	if(initialisation(ip, port) != 0)
+	if(initialisation(ip, port) == -1)
 		return NULL;
 
 	pthread_mutex_lock(&threads.mutex);
@@ -305,14 +317,14 @@ void *connect_dsm(char *ip, unsigned short port, unsigned short accept_port){
 	page_infos.owners = NULL;
 	page_infos.clock = NULL;
 
-	int fd = init_communication_socket(inaddr.s_addr, port);
+	int fd = init_communication_socket(ntohl(inaddr.s_addr), port);
 	dsm.fd_list[1] = fd;
 	dsm.nb_sites = 2;
 
 	dsm.clock++;
 	if(fd < 0 || send_req_connection(fd) < 0) {
 		pthread_mutex_unlock(&threads.mutex);
-		clean(true);
+		clean(false);
 		return NULL;
 	}
 
