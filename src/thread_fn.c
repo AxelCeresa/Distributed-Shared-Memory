@@ -152,7 +152,7 @@ void* thread_fn_accept(void* arg){
 	// Can take the semaphore only if the initialisation is completed
 	sem_wait(&threads.connection_sem);
 
-	val = init_accept_socket(threads.listening_port);
+	val = init_accept_socket(dsm.listening_port);
 	if (val == -1){
 		goto error_accept;
 	}
@@ -181,18 +181,26 @@ void* thread_fn_accept(void* arg){
 			}
 		}
 		else{
+			// We block the entrance of an other site
+			sem_wait(&threads.connection_sem);
+
 			fd = accept(dsm.fd_list[0], (struct sockaddr*) &sock, &size_sock);
 			if (fd == -1){
 				goto error_accept;
 			}
 
-			// We block the entrance of an other site
-			sem_wait(&threads.connection_sem);
-
 			pthread_mutex_lock(&threads.mutex);
+
+			// Get the listening port of the new site
+			unsigned short network_port;
+			if (full_read(fd, &network_port, sizeof(short)) < 0){
+				pthread_mutex_unlock(&threads.mutex);
+				goto error_accept;
+			}
+
 			dsm.fd_list[dsm.nb_sites] = fd;
 			dsm.addr_list[dsm.nb_sites].sin_family = AF_INET;
-			dsm.addr_list[dsm.nb_sites].sin_port = ntohs(sock.sin_port);
+			dsm.addr_list[dsm.nb_sites].sin_port = ntohs(network_port);
 			dsm.addr_list[dsm.nb_sites].sin_addr.s_addr = ntohl(sock.sin_addr.s_addr);
 			dsm.nb_sites++;
 

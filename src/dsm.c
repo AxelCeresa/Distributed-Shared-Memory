@@ -145,7 +145,7 @@ static int initialisation(char *ip, unsigned short port) {
 
 	dsm_mutex.status = NOT_REQUESTING;
 	threads.wait_handler = false;
-	threads.listening_port = port;
+	dsm.listening_port = port;
 
 	// Initialization of the threads' ressources
 	// They never return an error code
@@ -322,18 +322,26 @@ void *connect_dsm(char *ip, unsigned short port, unsigned short accept_port){
 	dsm.fd_list[1] = fd;
 	dsm.nb_sites = 2;
 
+	// Update of the thread message
+	char buf = 'U';
+	if (write(threads.pipe_message[1], &buf, 1) < 1){
+		goto error_connect_dsm;
+	}
+
+	// Send the listening port
+	unsigned short network_port = htons(dsm.listening_port);
+	if (full_write(fd, &network_port, sizeof(short)) < 0){
+		goto error_connect_dsm;
+	}
+
 	dsm.clock++;
 	if(fd < 0 || send_req_connection(fd) < 0) {
-		pthread_mutex_unlock(&threads.mutex);
-		clean(false);
-		return NULL;
+		goto error_connect_dsm;
 	}
 
 	pthread_cond_wait(&threads.init_cond, &threads.mutex);
 	if(end == true) {
-		clean(false);
-		pthread_mutex_unlock(&threads.mutex);
-		return NULL;
+		goto error_connect_dsm;
 	}
 
 	pthread_mutex_unlock(&threads.mutex);
@@ -343,6 +351,11 @@ void *connect_dsm(char *ip, unsigned short port, unsigned short accept_port){
 	sem_post(&threads.connection_sem);
 	
 	return dsm.addr; 
+
+error_connect_dsm:
+	pthread_mutex_unlock(&threads.mutex);
+	clean(false);
+	return NULL;
 }
 
 

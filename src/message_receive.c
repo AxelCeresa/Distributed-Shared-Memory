@@ -120,8 +120,21 @@ int recv_rep_connection(int fd) {
 			dsm.nb_sites--;
 			continue;
 		}
+
+		// Send the listening port
+		unsigned short network_port = htons(dsm.listening_port);
+		if (full_write(filedesc, &network_port, sizeof(short)) < 0){
+			return -1;
+		}
+
 		dsm.fd_list[i] = filedesc;
 		i++;
+	}
+
+	// Update of the thread message
+	char buf = 'U';
+	if (write(threads.pipe_message[1], &buf, 1) < 1){
+		return -1;
 	}
 
 	// Get the owners and clocks of the pages
