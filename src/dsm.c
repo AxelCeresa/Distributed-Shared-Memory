@@ -365,6 +365,7 @@ int lock_dsm(void *addr, char mode, uint64_t size) {
 	pthread_mutex_lock(&threads.mutex);
 	dsm_mutex.status = REQUESTING;
 	dsm_mutex.access_mode = mode;
+	dsm_mutex.request_clock = dsm.clock;
 	dsm_mutex.dsm_requested[0] = offset;
 	dsm_mutex.dsm_requested[1] = offset + size;
 	dsm_mutex.nb_answer = dsm.nb_sites - 1;

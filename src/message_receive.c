@@ -234,8 +234,8 @@ int recv_req_mutex(int fd, uint64_t request_clock) {
 			return send_rep_mutex(fd);
 
 		case REQUESTING:
-			priority = (dsm.clock < request_clock ||
-						(dsm.clock == request_clock && addr_cmp(fd)));
+			priority = (dsm_mutex.request_clock < request_clock ||
+						(dsm_mutex.request_clock == request_clock && addr_cmp(fd)));
 
 			if(!priority) {
 				dsm.clock++;
@@ -326,7 +326,16 @@ int recv_invalidate(int fd) {
 	/* The owners are updated only if the page clock is greater than actual clock
 	 * this mecanism prevents errors due to the network not being causally ordered */
 	if(invalidation_clock > page_infos.clock[id_page]) {
+
+		// Update the clock and the owner of the page
 		page_infos.clock[id_page] = invalidation_clock;
+		for (int i = 1; i < dsm.nb_sites; i++){
+			if (dsm.fd_list[i] == fd){
+				page_infos.owners[id_page] = i;
+				break;
+			}
+		}
+
 		void* addr = dsm.addr + (id_page * page_infos.PAGE_SIZE);
 		check = mprotect(addr, 20, PROT_NONE);
 		if(check == -1) {
