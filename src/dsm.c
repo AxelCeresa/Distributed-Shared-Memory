@@ -84,9 +84,7 @@ static void handler_sigsegv(int sig, siginfo_t *si, void *unused){
 	}
 
 	/* Wait for the page */
-	threads.wait_handler = true;
 	pthread_cond_wait(&(page_infos.page_cond), &(threads.mutex));
-	threads.wait_handler = false;
 
 	pthread_mutex_unlock(&threads.mutex);
 }
@@ -144,7 +142,6 @@ static int initialisation(char *ip, unsigned short port) {
 	}
 
 	dsm_mutex.status = NOT_REQUESTING;
-	threads.wait_handler = false;
 	dsm.listening_port = port;
 
 	// Initialization of the threads' ressources
@@ -329,8 +326,7 @@ void *connect_dsm(char *ip, unsigned short port, unsigned short accept_port){
 	}
 
 	// Send the listening port
-	unsigned short network_port = htons(dsm.listening_port);
-	if (full_write(fd, &network_port, sizeof(short)) < 0){
+	if (send_initialisation(fd, 'N') < 0){
 		goto error_connect_dsm;
 	}
 
@@ -403,6 +399,11 @@ int lock_dsm(void *addr, char mode, uint64_t size) {
 	}
 
 	pthread_cond_wait(&dsm_mutex.access_cond, &threads.mutex);
+	if (end == true){
+		pthread_mutex_unlock(&threads.mutex);
+		clean(true);
+		return -1;
+	}
 
 	/* -> quitter l'attente user pour la section critique (reveil) */
 	dsm_mutex.status = IN_CS;

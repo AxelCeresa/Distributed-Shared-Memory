@@ -3,6 +3,7 @@
 
 
 /* NETWORK messages */
+int send_initialisation(int fd, char instruction);
 int send_req_connection(int fd);
 int send_rep_connection(int fd);
 int send_req_connection_owners(int fd);

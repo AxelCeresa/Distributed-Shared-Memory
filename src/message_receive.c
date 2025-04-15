@@ -1,3 +1,4 @@
+#include "message_receive.h"
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -37,6 +38,20 @@ static inline int addr_cmp(int fd) {
 /*******************************************************************************
 								NETWORK MESSAGES
 *******************************************************************************/
+
+int recv_initialisation(int fd, unsigned short *port, char *instruction){
+	int check;
+
+	unsigned short network_port;
+	check = full_read(fd, &network_port, sizeof(short));
+	if (check < 0) return check;
+	*port = ntohs(network_port);
+
+	check = full_read(fd, instruction, sizeof(char));
+	if (check < 0) return check;
+
+	return check;
+}
 
 
 /* check if the mutex must stay after the clock incrementation,
@@ -121,9 +136,8 @@ int recv_rep_connection(int fd) {
 			continue;
 		}
 
-		// Send the listening port
-		unsigned short network_port = htons(dsm.listening_port);
-		if (full_write(filedesc, &network_port, sizeof(short)) < 0){
+		// Send the listening port and the instruction
+		if (send_initialisation(filedesc, 'E') < 0){
 			return -1;
 		}
 
@@ -172,14 +186,9 @@ int recv_rep_connection_owners(int fd){
 	// Check if an invalidate has been received
 	for (int i = 0; i < page_infos.nb_pages; i++){
 		if (page_infos.clock[i] < clock_page[i]){
-			page_infos.owners[i] = owners[i];
+			page_infos.owners[i] = owners[i] + 1; // The indice must be shifted by one
 			page_infos.clock[i] = clock_page[i];
 		}
-	}
-
-	// Il faut décaler les indices reçus de 1 car la première case de de dsm.fd_list est réservée
-	for (int i = 0; i < page_infos.nb_pages; i++) {
-		page_infos.owners[i]++;
 	}
 
 	// Wakeup the main thread

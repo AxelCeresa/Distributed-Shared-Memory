@@ -23,6 +23,22 @@ static inline int send_header(int fd, msg_t msg) {
 								NETWORK MESSAGES
 *******************************************************************************/
 
+/* Once the TCP connection is done, send the listening port
+ * and 'N' if the site is new in the system -> called in connect_dsm
+ * or 'E' if the site is already existing in the system -> called in recv_rep_connection */
+int send_initialisation(int fd, char instruction){
+	int check;
+
+	unsigned short network_port = htons(dsm.listening_port);
+	check = full_write(fd, &network_port, sizeof(short));
+	if (check < 0) return check;
+
+	check = full_write(fd, &instruction, sizeof(char));
+	if (check < 0) return check;
+
+	return check;
+}
+
 
 /* Connect to the specified site :
  * called only in connect_dsm() */

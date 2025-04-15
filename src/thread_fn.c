@@ -29,6 +29,7 @@ static int (*msg_handler[MAX_MSG_T+1])(int fd) = {
 void *thread_fn_message(void *arg){
 	int i, retval, check;
 	struct pollfd poll_list[MAX_USER];
+	int size_poll_list;
 
 	// Just the main thread has to execute the handler of SIGSEGV
 	sigset_t signal_set;
@@ -44,11 +45,12 @@ void *thread_fn_message(void *arg){
 		poll_list[i].fd = dsm.fd_list[i];
 		poll_list[i].events = POLLIN;
 	}
+	size_poll_list = dsm.nb_sites;
 	pthread_mutex_unlock(&threads.mutex);
 
 	while(end == false) {
 
-		retval = poll(poll_list, dsm.nb_sites, -1);
+		retval = poll(poll_list, size_poll_list, -1);
 		if (retval == -1){
 			perror("poll");
 			goto error_message;
@@ -68,6 +70,7 @@ void *thread_fn_message(void *arg){
 					poll_list[i].fd = dsm.fd_list[i];
 					poll_list[i].events = POLLIN;
 				}
+				size_poll_list = dsm.nb_sites;
 				pthread_mutex_unlock(&threads.mutex);
 			}
 			continue;
@@ -129,8 +132,12 @@ void *thread_fn_message(void *arg){
 error_message: /* Error handler : cleanup & exit() */
 	pthread_mutex_lock(&threads.mutex);
 	end = true;
-	if (threads.wait_handler == true)
-		pthread_cond_signal(&page_infos.page_cond);
+	
+	// Wake up the main thread if necessary
+	pthread_cond_signal(&page_infos.page_cond);
+	pthread_cond_signal(&dsm_mutex.access_cond);
+	pthread_cond_signal(&threads.init_cond);
+
 	pthread_mutex_unlock(&threads.mutex);
 	return NULL;
 }
@@ -191,16 +198,17 @@ void* thread_fn_accept(void* arg){
 
 			pthread_mutex_lock(&threads.mutex);
 
-			// Get the listening port of the new site
+			// Get the listening port of the new site and the instruction
 			unsigned short network_port;
-			if (full_read(fd, &network_port, sizeof(short)) < 0){
+			char instruction;
+			if (recv_initialisation(fd, &network_port, &instruction) < 0){
 				pthread_mutex_unlock(&threads.mutex);
 				goto error_accept;
 			}
 
 			dsm.fd_list[dsm.nb_sites] = fd;
 			dsm.addr_list[dsm.nb_sites].sin_family = AF_INET;
-			dsm.addr_list[dsm.nb_sites].sin_port = ntohs(network_port);
+			dsm.addr_list[dsm.nb_sites].sin_port = network_port;
 			dsm.addr_list[dsm.nb_sites].sin_addr.s_addr = ntohl(sock.sin_addr.s_addr);
 			dsm.nb_sites++;
 
@@ -209,6 +217,11 @@ void* thread_fn_accept(void* arg){
 			if (write(threads.pipe_message[1], &buf, 1) < 1){
 				pthread_mutex_unlock(&threads.mutex);
 				goto error_accept;
+			}
+
+			// If the site is already connected -> unblock the semaphore
+			if (instruction == 'E'){
+				sem_post(&threads.connection_sem);
 			}
 
 			if (dsm_mutex.status == REQUESTING){
@@ -230,8 +243,12 @@ void* thread_fn_accept(void* arg){
 error_accept: /* Error handler : cleanup & exit() */
 	pthread_mutex_lock(&threads.mutex);
 	end = true;
-	if (threads.wait_handler == true)
-		pthread_cond_signal(&page_infos.page_cond);
+
+	// Wake up the main thread if necessary
+	pthread_cond_signal(&page_infos.page_cond);
+	pthread_cond_signal(&dsm_mutex.access_cond);
+	pthread_cond_signal(&threads.init_cond);
+
 	pthread_mutex_unlock(&threads.mutex);
 	return NULL;
 }

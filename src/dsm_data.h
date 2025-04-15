@@ -76,7 +76,6 @@ extern struct _threads {
     int pipe_message[2];        /* Pipe file descriptor */
     int pipe_accept[2];
     sem_t connection_sem;       /* Semaphore blocking the accept thread while initialisation is not completed*/
-    bool wait_handler;
 } threads;
 
 
