@@ -417,6 +417,11 @@ int recv_end(int fd) {
 					page_infos.owners[j]--;
 				}
 			}
+			for (int k = 0; k < dsm_mutex.size_wait_list; k++){
+				if (dsm_mutex.wait_list[k] > i){
+					dsm_mutex.wait_list[k]--;
+				}
+			}
         }
     }
     dsm.nb_sites--;

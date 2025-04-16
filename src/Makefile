@@ -1,9 +1,9 @@
 DEBUG=yes
 
 ifeq ($(DEBUG),yes)
-	FLAGS = -Wall -g -O0
+	FLAGS = -Wall -g -O0 -pthread
 else
-	FLAGS = -Wall -O2 -DNDEBUG
+	FLAGS = -Wall -O2 -DNDEBUG -pthread
 endif
 
 all: dsm.o thread_fn.o message_receive.o message_send.o network.o

@@ -156,14 +156,15 @@ void* thread_fn_accept(void* arg){
 	sigaddset(&signal_set, SIGSEGV);
     pthread_sigmask(SIG_BLOCK, &signal_set, NULL);
 	
-	// Can take the semaphore only if the initialisation is completed
-	sem_wait(&threads.connection_sem);
 
 	val = init_accept_socket(dsm.listening_port);
 	if (val == -1){
 		goto error_accept;
 	}
 	dsm.fd_list[0] = val;
+
+	// Can take the semaphore only if the initialisation is completed
+	sem_wait(&threads.connection_sem);
 
 	// Gérer l'ajout de la sockaddr (quelle ip ?)
 

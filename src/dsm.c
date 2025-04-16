@@ -105,10 +105,9 @@ static int initialisation(char *ip, unsigned short port) {
 
 	/* Check the network format */
 
-	// IN WORK !!!!
 	dsm.addr_list[0].sin_family = AF_INET;
-	//dsm.addr_list[0].sin_port = port;
-	//dsm.addr_list[0].sin_addr = ntohl(inaddr.s_addr);
+	dsm.addr_list[0].sin_port = port;
+	dsm.addr_list[0].sin_addr.s_addr = ntohl(inaddr.s_addr);
 
 	/* put SIGSEGV handler */
 	struct sigaction sa = {0};
@@ -297,15 +296,15 @@ error_init_dsm1:
 
 
 // Voir adresse IP
-void *connect_dsm(char *ip, unsigned short port, unsigned short accept_port){
+void *connect_dsm(char *local_ip, unsigned short local_port, char *remote_ip, unsigned short remote_port){
 	struct in_addr inaddr;
 	page_infos.PAGE_SIZE = getpagesize();
 
 	/* Get the inet address from string */
-	int check = inet_pton(AF_INET, ip, &inaddr);
+	int check = inet_pton(AF_INET, remote_ip, &inaddr);
 	if(check != 1) return NULL;
 
-	if(initialisation(ip, port) == -1)
+	if(initialisation(local_ip, local_port) == -1)
 		return NULL;
 
 	pthread_mutex_lock(&threads.mutex);
@@ -315,7 +314,11 @@ void *connect_dsm(char *ip, unsigned short port, unsigned short accept_port){
 	page_infos.owners = NULL;
 	page_infos.clock = NULL;
 
-	int fd = init_communication_socket(ntohl(inaddr.s_addr), port);
+	int fd = init_communication_socket(ntohl(inaddr.s_addr), remote_port);
+	if (fd == -1){
+		goto error_connect_dsm;
+	}
+
 	dsm.fd_list[1] = fd;
 	dsm.nb_sites = 2;
 

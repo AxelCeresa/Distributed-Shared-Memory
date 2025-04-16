@@ -115,9 +115,13 @@ int send_rep_connection_owners(int fd){
  * called only in lock_dsm() and thread_fn_accept() */
 int send_req_mutex(int fd) {
 	int check;
+	msg_t msg = REQ_MUTEX;
 
-	check = send_header(fd, REQ_MUTEX);
-	if(check < 0) return check;
+	check = full_write(fd, &msg, sizeof(msg_t));
+	if (check < 0) return check;
+	
+	check = full_write(fd, &(dsm_mutex.request_clock), sizeof(uint64_t));
+	if (check < 0) return check;
 
 	check = full_write(fd, &dsm_mutex.access_mode, sizeof(char));
 	if (check < 0) return check;
@@ -225,7 +229,7 @@ int send_end(){
 		check = send_header(dsm.fd_list[i], END);
 		if(check < 0) goto error_message_send;
 
-		check = full_write(dsm.fd_list[i], &page_infos.nb_pages, sizeof(int));
+		check = full_write(dsm.fd_list[i], &nb_page_owned, sizeof(int));
 		if (check < 0) goto error_message_send;
 
 		for (int j = 0; j < nb_page_owned; j++){
