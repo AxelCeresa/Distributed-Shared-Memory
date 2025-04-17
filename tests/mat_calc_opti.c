@@ -45,6 +45,7 @@ int main(int argc, char **argv){
     int check;
 
     int *mat_copy = (int *)malloc(sizeof(int)*matrix_size);
+    int *mat_res = (int *)malloc(sizeof(int)*matrix_size);
 
     // Copie la matrice initiale localement
     check = lock_dsm(matrix, MODE_READ, matrix_size*sizeof(int));
@@ -84,25 +85,30 @@ int main(int argc, char **argv){
 
                 temp += x * y;
             }
-            
-            // Ecriture du resultat
-            check = lock_dsm(matrix + (i*size+j), MODE_WRITE, sizeof(int));
-            if (check < 0) {
-                printf("Erreur lock_dsm\n");
-                return 1;
-            }
 
-            matrix[i * size + j] = temp;
-
-            // A décommenter pour voir où le calcul s'arrete
-            //printMatrix(matrix, size);
-
-            check = unlock_dsm();
-            if (check < 0) {
-                printf("Erreur unlock_dsm\n");
-                return 1;
-            }
+            mat_res[i * size + j] = temp;
         }
+    }
+
+    for (int i=start_row; i<end_row; i++) {
+        // Ecriture du resultat
+        check = lock_dsm(matrix + (i*size), MODE_WRITE, size*sizeof(int));
+        if (check < 0) {
+            printf("Erreur lock_dsm\n");
+            return 1;
+        }
+
+        for (int j=0; j<size; j++) {
+            matrix[i*size+j] = mat_res[i*size+j];
+        }
+
+        check = unlock_dsm();
+        if (check < 0) {
+            printf("Erreur unlock_dsm\n");
+            return 1;
+        }
+
+
     }
 
     finalize_dsm();

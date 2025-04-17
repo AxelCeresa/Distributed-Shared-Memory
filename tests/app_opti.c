@@ -69,7 +69,7 @@ int main(int argc, char **argv){
     srand(time(NULL));
     initializeMatrix(matrix, matrix_size);
     printf("Matrice initiale:\n");
-    printMatrix(matrix, size);
+    //printMatrix(matrix, size);
 
     check = unlock_dsm();
     if (check < 0){
@@ -122,7 +122,7 @@ int main(int argc, char **argv){
     }
 
     printf("\nMatrice mise au carré:\n");
-    printMatrix(matrix, size);
+    // printMatrix(matrix, size);
 
     check = unlock_dsm();
     if (check < 0){
