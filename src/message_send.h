@@ -20,7 +20,7 @@ int send_invalidate(int id_page);
 
 /* CONTROL messages */
 int send_end();
-int send_panic(bool recv);
+int send_panic();
 
 
 #endif

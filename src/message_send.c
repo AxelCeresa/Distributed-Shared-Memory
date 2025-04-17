@@ -101,6 +101,7 @@ int send_rep_connection_owners(int fd){
 
 	// End of the new connection, an other site can be accept
 	sem_post(&threads.connection_sem);
+	threads.connection_in_progress = false;
 
 	return 0;
 }
@@ -251,17 +252,22 @@ error_message_send:
 }
 
 
-int send_panic(bool recv) {
+int send_panic() {
 
-	// If PANIC received, just send an other PANIC to the last site in case he is in a
-	// connection process
-	if (recv == true){
-		send_header(dsm.fd_list[dsm.nb_sites-1], PANIC);
-		return 0;
+	/* If PANIC received and someone is trying to connect to this site,
+	 * just send an other PANIC to it 
+	 * Else send panic to every sites */
+
+	if (threads.received_panic == true){
+		if (threads.connection_in_progress == true){
+			send_header(dsm.fd_list[dsm.nb_sites-1], PANIC);
+		}
+	}
+	else{
+		for(int i = 1; i < dsm.nb_sites; i++) {
+			send_header(dsm.fd_list[i], PANIC);
+		}
 	}
 
-	for(int i = 1; i < dsm.nb_sites; i++) {
-		send_header(dsm.fd_list[i], PANIC);
-	}
 	return 0;
 }

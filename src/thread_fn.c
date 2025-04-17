@@ -102,8 +102,7 @@ void *thread_fn_message(void *arg){
 				switch(msg) {
 
 					case PANIC:
-						dsm.clock++;
-						send_panic(true);
+						threads.received_panic = true;
 						pthread_mutex_unlock(&threads.mutex);
 						goto error_message;
 
@@ -223,6 +222,9 @@ void* thread_fn_accept(void* arg){
 			// If the site is already connected -> unblock the semaphore
 			if (instruction == 'E'){
 				sem_post(&threads.connection_sem);
+			}
+			else{
+				threads.connection_in_progress = true;
 			}
 
 			if (dsm_mutex.status == REQUESTING){

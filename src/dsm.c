@@ -40,13 +40,12 @@ static void handler_sigsegv(int sig, siginfo_t *si, void *unused){
 	void *addr = si->si_addr;
 
 	/* This checks if the SIGSEGV is from the DSM or if an error has occurred */
-	void* addr_begin = dsm.addr + dsm_mutex.dsm_requested[0];
-	void* addr_end = dsm.addr + dsm_mutex.dsm_requested[1];
+	void* addr_begin = dsm.addr;   			// dsm.addr + dsm_mutex.dsm_requested[0];
+	void* addr_end = dsm.addr + dsm.size;  	// dsm.addr + dsm_mutex.dsm_requested[1];
 	if((addr < addr_begin) || (addr > addr_end) || (end == true)) {
 
 		if (end == true){
 			clean(true);
-			// _exit(1);
 		}
 
 		// Throw a new SIGSEGV
@@ -142,6 +141,8 @@ static int initialisation(char *ip, unsigned short port) {
 
 	dsm_mutex.status = NOT_REQUESTING;
 	dsm.listening_port = port;
+	threads.received_panic = false;
+	threads.connection_in_progress = false;
 
 	// Initialization of the threads' ressources
 	// They never return an error code
@@ -188,11 +189,14 @@ error_initialisation1:
 static void clean(bool panic) {
 	int i;
 
+	// End of the site
+	end = true;
+
 	// If panic -> alert the other sites
 	if (panic == true){
 		pthread_mutex_lock(&threads.mutex);
 		dsm.clock++;
-		send_panic(false);
+		send_panic();
 		pthread_mutex_unlock(&threads.mutex);
 	}
 	
@@ -316,7 +320,9 @@ void *connect_dsm(char *local_ip, unsigned short local_port, char *remote_ip, un
 
 	int fd = init_communication_socket(ntohl(inaddr.s_addr), remote_port);
 	if (fd == -1){
-		goto error_connect_dsm;
+		pthread_mutex_unlock(&threads.mutex);
+		clean(false);
+		return NULL;
 	}
 
 	dsm.fd_list[1] = fd;
@@ -353,7 +359,7 @@ void *connect_dsm(char *local_ip, unsigned short local_port, char *remote_ip, un
 
 error_connect_dsm:
 	pthread_mutex_unlock(&threads.mutex);
-	clean(false);
+	clean(true);
 	return NULL;
 }
 
@@ -468,6 +474,5 @@ void finalize_dsm() {
 	pthread_mutex_unlock(&threads.mutex);
 
 	// No panic
-	end = true;
 	clean(false);
 }
