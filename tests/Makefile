@@ -12,14 +12,9 @@ endif
 
 all: app_opti mat_calc_opti
 
-app : app.o src
-	gcc $(FLAGS) -o $@ app.o $(obj)
-
 app_opti : app_opti.o src
 	gcc $(FLAGS) -o $@ app_opti.o $(obj)
 
-mat_calc : mat_calc.o src
-	gcc $(FLAGS) -o $@ mat_calc.o $(obj)
 
 mat_calc_opti : mat_calc_opti.o src
 	gcc $(FLAGS) -o $@ mat_calc_opti.o $(obj)
@@ -32,9 +27,7 @@ src:
 
 clean:
 	@cd $(SRC) && $(MAKE) clean
-	@if [ -e app ]; then rm app; rm app.o; fi;
 	@if [ -e app_opti ]; then rm app_opti; rm app_opti.o; fi;
-	@if [ -e mat_calc ]; then rm mat_calc; rm mat_calc.o; fi;
 	@if [ -e mat_calc_opti ]; then rm mat_calc_opti; rm mat_calc_opti.o; fi;
 
 .PHONY: all src clean
