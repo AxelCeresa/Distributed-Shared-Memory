@@ -1,15 +1,9 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
 #include "../src/dsm.h"
-
-void copyMatrix(int *matrix, int *mat_copy, int matrix_size) {
-    for (int i = 0; i < matrix_size; i++) {
-        mat_copy[i] = matrix[i];
-    }
-    
-}
 
 void printMatrix(int* matrix, int size) {
     for (int i = 0; i < size; i++) {
@@ -34,7 +28,7 @@ int main(int argc, char **argv){
     int size = atoi(argv[5]);
     int matrix_size = size * size;
 
-    printf("id %d: local_port=%d, remote_port=%d\n", id, local_port, remote_port);
+    //printf("id %d: local_port=%d, remote_port=%d\n", id, local_port, remote_port);
 
     int *matrix = connect_dsm("127.0.0.1", local_port, "127.0.0.1", remote_port);
     if (matrix == NULL){
@@ -54,7 +48,7 @@ int main(int argc, char **argv){
         return 1;
     }
 
-    copyMatrix(matrix, mat_copy, matrix_size);
+    memcpy(mat_copy, matrix, sizeof(int)*matrix_size);
 
     check = unlock_dsm();
     if (check < 0) {
@@ -62,15 +56,13 @@ int main(int argc, char **argv){
         return 1;
     }
 
-
-
     // Determine sur quelles lignes le site va travailler
     int rows_per_proc = size / nb_sites;
     int remainder = size % nb_sites;
     int start_row = id * rows_per_proc + (id<remainder? id: remainder);
     int end_row = start_row + rows_per_proc + (id<remainder? 1: 0);
 
-    printf("id: %d, start_raw: %d, end_raw: %d\n", id, start_row, end_row);
+    //printf("id: %d, start_raw: %d, end_raw: %d\n", id, start_row, end_row);
 
     for (int i = start_row; i < end_row; i++) {
         for (int j = 0; j < size; j++) {
@@ -90,27 +82,24 @@ int main(int argc, char **argv){
         }
     }
 
-    for (int i=start_row; i<end_row; i++) {
-        // Ecriture du resultat
-        check = lock_dsm(matrix + (i*size), MODE_WRITE, size*sizeof(int));
-        if (check < 0) {
-            printf("Erreur lock_dsm\n");
-            return 1;
-        }
-
-        for (int j=0; j<size; j++) {
-            matrix[i*size+j] = mat_res[i*size+j];
-        }
-
-        check = unlock_dsm();
-        if (check < 0) {
-            printf("Erreur unlock_dsm\n");
-            return 1;
-        }
-
-
+    // Ecriture du resultat
+    check = lock_dsm(matrix + (start_row*size), MODE_WRITE, (end_row-start_row)*size*sizeof(int));
+    if (check < 0) {
+        printf("Erreur lock_dsm\n");
+        return 1;
     }
 
+    //printf("id: %d, copie du resultat.\n", id);
+    memcpy(matrix+(start_row*size), mat_res+(start_row*size), sizeof(int)*((end_row-start_row)*size));
+
+    check = unlock_dsm();
+    if (check < 0) {
+        printf("Erreur unlock_dsm\n");
+        return 1;
+    }
+
+    free(mat_copy);
+    free(mat_res);
     finalize_dsm();
     return 0;
 }
