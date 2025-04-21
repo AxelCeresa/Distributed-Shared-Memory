@@ -215,7 +215,6 @@ int send_end(){
 	// Calculation of the pages I own
 	int i, j = 0;
 	int nb_page_owned = 0;
-	char *page_addr;
 	int *tab_page_id_owned = (int *) malloc(page_infos.nb_pages*sizeof(int));
 
 	for (i = 0; i < page_infos.nb_pages; i++){
@@ -225,23 +224,24 @@ int send_end(){
 			j++;
 		}
 	}
-	
-	for(i = 1; i < dsm.nb_sites; i++) {
-		check = send_header(dsm.fd_list[i], END);
-		if(check < 0) goto error_message_send;
 
-		check = full_write(dsm.fd_list[i], &nb_page_owned, sizeof(int));
-		if (check < 0) goto error_message_send;
+	// Send rep_page for the pages I own
+	for (int j = 0; j < nb_page_owned; j++){
 
-		for (int j = 0; j < nb_page_owned; j++){
-			check = full_write(dsm.fd_list[i], tab_page_id_owned+j, sizeof(int));
-			if (check < 0) goto error_message_send;
-
-			page_addr = dsm.addr + (tab_page_id_owned[j] * page_infos.PAGE_SIZE);
-			check = full_write(dsm.fd_list[i], page_addr, page_infos.PAGE_SIZE);
+		dsm.clock++;
+		
+		for(i = 1; i < dsm.nb_sites; i++) {
+			check = send_rep_page(dsm.fd_list[i], tab_page_id_owned[j]);
 			if (check < 0) goto error_message_send;
 		}
 	}
+	
+	// Send end
+	for(i = 1; i < dsm.nb_sites; i++) {
+		check = send_header(dsm.fd_list[i], END);
+		if(check < 0) goto error_message_send;
+	}
+
 
 	free(tab_page_id_owned);
 	return 0;

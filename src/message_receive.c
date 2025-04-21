@@ -336,6 +336,7 @@ int recv_rep_page(int fd) {
 				if (check < 0) return check;
 				return 0;
 			}
+			break;
 		}
 	}
 	
@@ -349,8 +350,9 @@ int recv_rep_page(int fd) {
 
 	check = full_read(fd, addr, page_infos.PAGE_SIZE);
 	page_infos.owners[id_page] = 0;
-	pthread_cond_signal(&(page_infos.page_cond));
 	page_infos.requested_page = -1;
+
+	pthread_cond_signal(&(page_infos.page_cond));
 
 	return check;
 }
@@ -404,30 +406,7 @@ int recv_invalidate(int fd) {
 
 
 int recv_end(int fd) {
-	int check, nb_pages_received, id_page;
-	void *addr;
-	char page[page_infos.PAGE_SIZE];
-
-	check = full_read(fd, &nb_pages_received, sizeof(int));
-	if (check < 0) return check;
-
-	for (int i = 0; i < nb_pages_received; i++){
-		check = full_read(fd, &id_page, sizeof(int));
-		if (check < 0) return check;
-
-		check = full_read(fd, page, page_infos.PAGE_SIZE);
-		if (check < 0) return check;
-
-		addr = dsm.addr + (id_page * page_infos.PAGE_SIZE);
-		check = mprotect(addr, 20, PROT_READ | PROT_WRITE);
-		if (check == -1){
-			perror("mprotect");
-			return check;
-		}
-
-		memcpy(addr, page, page_infos.PAGE_SIZE);
-		page_infos.owners[id_page] = 0;
-	}
+	int check;
 	
 	// Decalage des fd car simplifie TOUT le code
 	bool found = false;
