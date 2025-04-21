@@ -81,6 +81,7 @@ static void handler_sigsegv(int sig, siginfo_t *si, void *unused){
 		end = true;
 		return;
 	}
+	page_infos.requested_page = id_page;
 
 	/* Wait for the page */
 	pthread_cond_wait(&(page_infos.page_cond), &(threads.mutex));

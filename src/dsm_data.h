@@ -44,6 +44,7 @@ extern struct _page_infos {
     int *owners;                /* Gives the index of the owner's file descriptor for each page */
 	int *clock;			 	    /* Clock holding last write-access date to each page */
     pthread_cond_t page_cond;   /* Wait the sending of a foreign page */
+    int requested_page;         /* page that is requested by the handler of SIGSEGV */
 } page_infos;
 
 

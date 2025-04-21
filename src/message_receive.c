@@ -306,6 +306,11 @@ int recv_req_page(int fd) {
 	check = full_read(fd, &id_page, sizeof(int));
 	if(check < 0) return check;
 
+	// If I don't own the page (Message Invalidate received between the send and the receive)
+	if (page_infos.owners[id_page] != 0){
+		return 0;
+	}
+
 	dsm.clock++;
 	check = send_rep_page(fd, id_page);
 
@@ -320,6 +325,21 @@ int recv_rep_page(int fd) {
 	check = full_read(fd, &id_page, sizeof(int));
 	if (check < 0) return check;
 
+	// If invalidate received for this page and the previous owner has replied
+	// Ignore its answer
+	for (int i = 1; i < dsm.nb_sites; i++){
+		if (dsm.fd_list[i] == fd){
+			if (page_infos.owners[id_page] != i){
+				char* buf = malloc(page_infos.PAGE_SIZE);
+				check = full_read(fd, buf, page_infos.PAGE_SIZE);
+				free(buf);
+				if (check < 0) return check;
+				return 0;
+			}
+		}
+	}
+	
+
 	void *addr = dsm.addr + (id_page * page_infos.PAGE_SIZE);
 	check = mprotect(addr, 20, PROT_READ | PROT_WRITE);
 	if(check == -1) {
@@ -330,6 +350,7 @@ int recv_rep_page(int fd) {
 	check = full_read(fd, addr, page_infos.PAGE_SIZE);
 	page_infos.owners[id_page] = 0;
 	pthread_cond_signal(&(page_infos.page_cond));
+	page_infos.requested_page = -1;
 
 	return check;
 }
@@ -363,6 +384,12 @@ int recv_invalidate(int fd) {
 		if(check == -1) {
 			perror("mprotect");
 			return check;
+		}
+
+		if (id_page == page_infos.requested_page){
+			dsm.clock++;
+			check = send_req_page(fd, id_page);
+			if (check < 0) return 0;
 		}
 	}
 
@@ -415,11 +442,6 @@ int recv_end(int fd) {
 			for (int j = 0; j < page_infos.nb_pages; j++){
 				if (page_infos.owners[j] > i){
 					page_infos.owners[j]--;
-				}
-			}
-			for (int k = 0; k < dsm_mutex.size_wait_list; k++){
-				if (dsm_mutex.wait_list[k] > i){
-					dsm_mutex.wait_list[k]--;
 				}
 			}
         }
