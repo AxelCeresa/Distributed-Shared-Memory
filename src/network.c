@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <unistd.h>
 #include "network.h"
+#include <netinet/tcp.h>
 
 
 
@@ -81,6 +82,8 @@ int init_communication_socket(u_long ip_addr, u_short port) {
         perror("connect");
         return -1;
     }
+    int flag = 1;
+    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, (char *) &flag, sizeof(int));
 
     return fd;
 }

@@ -2,6 +2,7 @@
 #include <pthread.h>
 #include <signal.h>
 #include <unistd.h>
+#include <netinet/tcp.h>
 #include <stdio.h>
 #include <stdbool.h>
 #include "dsm_data.h"
@@ -195,6 +196,8 @@ void* thread_fn_accept(void* arg){
 			if (fd == -1){
 				goto error_accept;
 			}
+			int flag = 1;
+    		setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, (char *) &flag, sizeof(int));
 
 			pthread_mutex_lock(&threads.mutex);
 

@@ -40,26 +40,10 @@ int main(int argc, char **argv){
 
     int check;
 
-    int *mat_copy = (int *)malloc(sizeof(int)*matrix_size);
     int *mat_res = (int *)malloc(sizeof(int)*matrix_size);
 
-    if (mat_copy == NULL || mat_res == NULL) {
+    if (mat_res == NULL) {
         printf("Erreur malloc\n");
-        return 1;
-    }
-
-    // Copie la matrice initiale localement
-    check = lock_dsm(matrix, MODE_READ, matrix_size*sizeof(int));
-    if (check < 0) {
-        printf("Erreur lock_dsm\n");
-        return 1;
-    }
-
-    memcpy(mat_copy, matrix, sizeof(int)*matrix_size);
-
-    check = unlock_dsm();
-    if (check < 0) {
-        printf("Erreur unlock_dsm\n");
         return 1;
     }
 
@@ -71,6 +55,12 @@ int main(int argc, char **argv){
 
     //printf("id: %d, start_raw: %d, end_raw: %d\n", id, start_row, end_row);
 
+    check = lock_dsm(matrix, MODE_READ, matrix_size*sizeof(int));
+    if (check < 0) {
+        printf("Erreur lock_dsm\n");
+        return 1;
+    }
+
     for (int i = start_row; i < end_row; i++) {
         for (int j = 0; j < size; j++) {
             int temp = 0;
@@ -78,9 +68,9 @@ int main(int argc, char **argv){
             // Calcul de M(i,j)
             for (int k = 0; k < size; k++) {
                 // Lecture premier vecteur
-                int x = mat_copy[i * size + k];
+                int x = matrix[i * size + k];
                 // Lecture deuxieme vecteur
-                int y = mat_copy[k * size + j];
+                int y = matrix[k * size + j];
 
                 temp += x * y;
             }
@@ -89,14 +79,20 @@ int main(int argc, char **argv){
         }
     }
 
+    check = unlock_dsm();
+    if (check < 0) {
+        printf("Erreur unlock_dsm\n");
+        return 1;
+    }
+
     // Ecriture du resultat
-    check = lock_dsm(matrix + (start_row*size), MODE_WRITE, (end_row-start_row)*size*sizeof(int));
+    check = lock_dsm(matrix+matrix_size + (start_row*size), MODE_WRITE, (end_row-start_row)*size*sizeof(int));
     if (check < 0) {
         printf("Erreur lock_dsm\n");
         return 1;
     }
 
-    memcpy(matrix+(start_row*size), mat_res+(start_row*size), sizeof(int)*((end_row-start_row)*size));
+    memcpy(matrix+matrix_size +(start_row*size), mat_res+(start_row*size), sizeof(int)*((end_row-start_row)*size));
 
     check = unlock_dsm();
     if (check < 0) {
@@ -105,9 +101,7 @@ int main(int argc, char **argv){
     }
     printf("Id: %d, result matrix unlock\n", id);
 
-    sleep(2);
-
-    free(mat_copy);
+    //sleep(1);
     free(mat_res);
     finalize_dsm();
     return 0;

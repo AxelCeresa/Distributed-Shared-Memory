@@ -12,6 +12,9 @@ void initializeMatrix(int* matrix, int matrix_size) {
     for (int i = 0; i < matrix_size; i++) {
         matrix[i] = rand() % 11;
     }
+    for (int i = matrix_size; i < matrix_size*2; i++) {
+        matrix[i] = -1;
+    }
 }
 
 void printMatrix(int* matrix, int size) {
@@ -53,7 +56,7 @@ int main(int argc, char **argv){
     int matrix_size = size * size;
 
     // Alloue une zone mémoire pour stocker la matrice initiale et le resultat
-    int *matrix = init_dsm("127.0.0.1", port, sizeof(int)*matrix_size);
+    int *matrix = init_dsm("127.0.0.1", port, sizeof(int)*matrix_size*2);
     if (matrix == NULL){
         printf("Erreur init_dsm\n");
         return 1;
@@ -68,7 +71,7 @@ int main(int argc, char **argv){
     // Initialise la matrice avec des entiers aléatoires entre 0 et 10
     srand(time(NULL));
     initializeMatrix(matrix, matrix_size);
-    //printf("Matrice initiale:\n");
+    printf("Matrice initiale:\n");
     //printMatrix(matrix, size);
 
     check = unlock_dsm();
@@ -77,6 +80,8 @@ int main(int argc, char **argv){
         return 1;
     }
 
+    struct timeval start, end;
+    gettimeofday(&start, NULL);
 
     // Start other process
     for (int i = 0; i < nb_sites; i++){
@@ -103,9 +108,6 @@ int main(int argc, char **argv){
         id++;
     }
 
-    struct timeval start, end;
-    gettimeofday(&start, NULL);
-
     // wait the process
     for (int i = 0; i < nb_sites; i++){
         wait(NULL);
@@ -115,14 +117,14 @@ int main(int argc, char **argv){
     double time = (end.tv_sec - start.tv_sec) + (end.tv_usec - start.tv_usec) / 1e6;
 
     // Lecture
-    check = lock_dsm(matrix, MODE_READ, matrix_size*sizeof(int));
+    check = lock_dsm(matrix+matrix_size, MODE_READ, matrix_size*sizeof(int));
     if (check < 0){
         printf("Erreur lock_dsm\n");
         return 1;
     }
 
-    //printf("\nMatrice mise au carré:\n");
-    //printMatrix(matrix, size);
+    printf("\nMatrice mise au carré:\n");
+    //printMatrix(matrix+matrix_size, size);
 
     check = unlock_dsm();
     if (check < 0){
