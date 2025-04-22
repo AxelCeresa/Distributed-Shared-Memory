@@ -1,6 +1,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/time.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include "../src/dsm.h"
@@ -40,6 +42,11 @@ int main(int argc, char **argv){
 
     int *mat_copy = (int *)malloc(sizeof(int)*matrix_size);
     int *mat_res = (int *)malloc(sizeof(int)*matrix_size);
+
+    if (mat_copy == NULL || mat_res == NULL) {
+        printf("Erreur malloc\n");
+        return 1;
+    }
 
     // Copie la matrice initiale localement
     check = lock_dsm(matrix, MODE_READ, matrix_size*sizeof(int));
@@ -89,7 +96,6 @@ int main(int argc, char **argv){
         return 1;
     }
 
-    //printf("id: %d, copie du resultat.\n", id);
     memcpy(matrix+(start_row*size), mat_res+(start_row*size), sizeof(int)*((end_row-start_row)*size));
 
     check = unlock_dsm();
@@ -97,6 +103,9 @@ int main(int argc, char **argv){
         printf("Erreur unlock_dsm\n");
         return 1;
     }
+    printf("Id: %d, result matrix unlock\n", id);
+
+    sleep(2);
 
     free(mat_copy);
     free(mat_res);

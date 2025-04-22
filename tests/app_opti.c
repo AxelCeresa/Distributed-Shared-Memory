@@ -68,7 +68,7 @@ int main(int argc, char **argv){
     // Initialise la matrice avec des entiers aléatoires entre 0 et 10
     srand(time(NULL));
     initializeMatrix(matrix, matrix_size);
-    printf("Matrice initiale:\n");
+    //printf("Matrice initiale:\n");
     //printMatrix(matrix, size);
 
     check = unlock_dsm();
@@ -77,9 +77,6 @@ int main(int argc, char **argv){
         return 1;
     }
 
-
-    struct timeval start, end;
-    gettimeofday(&start, NULL);
 
     // Start other process
     for (int i = 0; i < nb_sites; i++){
@@ -106,8 +103,11 @@ int main(int argc, char **argv){
         id++;
     }
 
+    struct timeval start, end;
+    gettimeofday(&start, NULL);
+
     // wait the process
-    for (int i = 0; i < 8; i++){
+    for (int i = 0; i < nb_sites; i++){
         wait(NULL);
     }
 
@@ -121,7 +121,7 @@ int main(int argc, char **argv){
         return 1;
     }
 
-    printf("\nMatrice mise au carré:\n");
+    //printf("\nMatrice mise au carré:\n");
     //printMatrix(matrix, size);
 
     check = unlock_dsm();
@@ -130,7 +130,7 @@ int main(int argc, char **argv){
         return 1;
     }
 
-    printf("Temps d'exécution : %.3f secondes\n", time);
+    printf("Temps d'exécution total : %.3f secondes\n", time);
 
     finalize_dsm();
     return 0;
