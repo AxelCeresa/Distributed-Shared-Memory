@@ -405,6 +405,8 @@ int lock_dsm(void *addr, char mode, uint64_t size) {
 	dsm_mutex.id_page_begin = offset / page_infos.PAGE_SIZE;
 	dsm_mutex.id_page_end =  (offset + size ) / page_infos.PAGE_SIZE;
 
+	printf("--- %d REQUESTING\n", dsm.addr_list[0].sin_port);
+
 	// if alone
 	if(dsm_mutex.nb_answer == 0){
 		dsm_mutex.status = IN_CS;
@@ -428,6 +430,8 @@ int lock_dsm(void *addr, char mode, uint64_t size) {
 		clean(true);
 		return -1;
 	}
+
+	printf("--- %d IN CS\n", dsm.addr_list[0].sin_port);
 
 	/* -> quitter l'attente user pour la section critique (reveil) */
 	dsm_mutex.status = IN_CS;
@@ -488,6 +492,9 @@ int wait_dsm(unsigned int nb){
 	
 	pthread_mutex_lock(&threads.mutex);
 
+	printf("@@@ %d WAITING\n", dsm.addr_list[0].sin_port);
+
+	dsm_mutex.status = WAITING;
 	barrier.max_waiting = nb;
 	barrier.nb_waiting++;
 	dsm.clock++;
@@ -533,6 +540,8 @@ int finalize_dsm() {
 		pthread_cond_wait(&threads.connection_in_progress_cond, &threads.mutex);
 	}
 
+	printf("@@@ %d ENDING\n", dsm.addr_list[0].sin_port);
+
 	barrier.nb_finalized++;
 	dsm.clock++;
 	for (int i = 1; i < dsm.nb_sites; i++){
@@ -545,6 +554,7 @@ int finalize_dsm() {
 
 	while(barrier.nb_finalized != dsm.nb_sites){
 		pthread_cond_wait(&barrier.finalize_cond, &threads.mutex);
+		printf("Réveillé\n");
 	}
 
 	pthread_mutex_unlock(&threads.mutex);

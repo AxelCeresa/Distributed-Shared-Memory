@@ -199,8 +199,8 @@ void* thread_fn_accept(void* arg){
 			if (fd == -1){
 				goto error_accept;
 			}
-			int flag = 1;
-    		setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, (char *) &flag, sizeof(int));
+			//int flag = 1;
+    		//setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, (char *) &flag, sizeof(int));
 
 			pthread_mutex_lock(&threads.mutex);
 
@@ -228,7 +228,7 @@ void* thread_fn_accept(void* arg){
 			// If the site is already connected -> unblock the semaphore
 			if (instruction == 'E'){
 				int check = 0;
-				if (dsm_mutex.status == WAIT){
+				if (dsm_mutex.status == WAITING){
 					check = send_wait(fd);
 				}
 				else if (dsm_mutex.status == ENDED){

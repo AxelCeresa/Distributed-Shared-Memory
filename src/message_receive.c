@@ -169,6 +169,14 @@ int recv_rep_connection_owners(int fd){
 	int owners[page_infos.nb_pages];
 	int clock_page[page_infos.nb_pages];
 
+	short port_other;
+	for (int i = 1; i < dsm.nb_sites; i++){
+		if (dsm.fd_list[i] == fd){
+			port_other = dsm.addr_list[i].sin_port;
+		}
+	}
+	printf("%d recv rep_connection_owners de %d\n", dsm.addr_list[0].sin_port, port_other);
+
 	// Fetch owners of pages
 	check = full_read(fd, owners, sizeof(int)*page_infos.nb_pages);
 	if (check < 0) return check;
@@ -249,6 +257,14 @@ int recv_req_mutex(int fd, uint64_t request_clock) {
 			dsm.clock++;
 			return send_rep_mutex(fd);
 
+		case WAITING:
+			dsm.clock++;
+			return send_rep_mutex(fd);
+
+		case ENDED:
+			dsm.clock++;
+			return send_rep_mutex(fd);
+
 		case REQUESTING:
 			priority = (dsm_mutex.request_clock < request_clock ||
 						(dsm_mutex.request_clock == request_clock && addr_cmp(fd)));
@@ -278,6 +294,13 @@ int recv_req_mutex(int fd, uint64_t request_clock) {
 /* Called if a foreign site accepted our request of critical section
  * checks & update the counting variable of "request granted" */
 int recv_rep_mutex(int fd) {
+	short port_other;
+	for (int i = 1; i < dsm.nb_sites; i++){
+		if (dsm.fd_list[i] == fd){
+			port_other = dsm.addr_list[i].sin_port;
+		}
+	}
+	printf("%d recv rep_mutex de %d\n", dsm.addr_list[0].sin_port, port_other);
 
 	dsm_mutex.nb_answer--;
 
@@ -315,6 +338,14 @@ int recv_req_page(int fd) {
 /* Receive the content of a page owned by someone else */
 int recv_rep_page(int fd) {
 	int id_page, check;
+
+	short port_other;
+	for (int i = 1; i < dsm.nb_sites; i++){
+		if (dsm.fd_list[i] == fd){
+			port_other = dsm.addr_list[i].sin_port;
+		}
+	}
+	printf("%d recv rep_page de %d\n", dsm.addr_list[0].sin_port, port_other);
 
 	check = full_read(fd, &id_page, sizeof(int));
 	if (check < 0) return check;
@@ -399,7 +430,16 @@ int recv_invalidate(int fd) {
 *******************************************************************************/
 
 int recv_wait(int fd){
+	short port_other;
+	for (int i = 1; i < dsm.nb_sites; i++){
+		if (dsm.fd_list[i] == fd){
+			port_other = dsm.addr_list[i].sin_port;
+		}
+	}
+	
+
 	barrier.nb_waiting++;
+	printf("%d recv wait de %d --> %d\n", dsm.addr_list[0].sin_port, port_other, barrier.nb_waiting);
 	if (barrier.nb_waiting == barrier.max_waiting){
 		pthread_cond_signal(&barrier.wait_cond);
 	}
@@ -409,8 +449,17 @@ int recv_wait(int fd){
 
 
 int recv_end(int fd) {
+	short port_other;
+	for (int i = 1; i < dsm.nb_sites; i++){
+		if (dsm.fd_list[i] == fd){
+			port_other = dsm.addr_list[i].sin_port;
+		}
+	}
+
 	barrier.nb_finalized++;
+	printf("%d recv end de %d --> %d\n", dsm.addr_list[0].sin_port, port_other, barrier.nb_finalized);
 	if (barrier.nb_finalized == dsm.nb_sites){
+		printf("Réveil %d\n", dsm.addr_list[0].sin_port);
 		pthread_cond_signal(&barrier.finalize_cond);
 	}
 
