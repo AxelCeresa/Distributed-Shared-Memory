@@ -554,7 +554,6 @@ int finalize_dsm() {
 
 	while(barrier.nb_finalized != dsm.nb_sites){
 		pthread_cond_wait(&barrier.finalize_cond, &threads.mutex);
-		printf("Réveillé\n");
 	}
 
 	pthread_mutex_unlock(&threads.mutex);

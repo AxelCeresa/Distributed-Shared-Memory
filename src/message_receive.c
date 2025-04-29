@@ -459,7 +459,6 @@ int recv_end(int fd) {
 	barrier.nb_finalized++;
 	printf("%d recv end de %d --> %d\n", dsm.addr_list[0].sin_port, port_other, barrier.nb_finalized);
 	if (barrier.nb_finalized == dsm.nb_sites){
-		printf("Réveil %d\n", dsm.addr_list[0].sin_port);
 		pthread_cond_signal(&barrier.finalize_cond);
 	}
 
