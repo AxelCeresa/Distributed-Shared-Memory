@@ -84,8 +84,20 @@ void *thread_fn_message(void *arg){
 				uint64_t received_clock;
 
 				pthread_mutex_lock(&threads.mutex);
-				if(full_read(dsm.fd_list[i], &msg, sizeof(msg_t)) < 0 ||
-				   full_read(dsm.fd_list[i], &received_clock, sizeof(uint64_t)) < 0){
+
+				check = read(dsm.fd_list[i], &msg, sizeof(msg_t));
+				if (check < 0){
+					pthread_mutex_unlock(&threads.mutex);
+					goto error_message;
+				}
+
+				// A site has closed the socket, just continue
+				if (check == 0){
+					pthread_mutex_unlock(&threads.mutex);
+					retval--;
+					continue;
+				}
+				if(full_read(dsm.fd_list[i], &received_clock, sizeof(uint64_t)) < 0){
 					pthread_mutex_unlock(&threads.mutex);
 					goto error_message;
 				}
