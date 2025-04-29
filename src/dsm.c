@@ -488,6 +488,7 @@ int wait_dsm(unsigned int nb){
 	
 	pthread_mutex_lock(&threads.mutex);
 
+	dsm_mutex.status = WAITING;
 	barrier.max_waiting = nb;
 	barrier.nb_waiting++;
 	dsm.clock++;

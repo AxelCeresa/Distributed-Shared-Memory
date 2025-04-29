@@ -104,7 +104,7 @@ int send_rep_connection_owners(int fd){
 	sem_post(&threads.connection_sem);
 	threads.connection_in_progress = false;
 
-	if (dsm_mutex.status == WAIT){
+	if (dsm_mutex.status == WAITING){
 		check = send_wait(fd);
 	}
 	else if (dsm_mutex.status == ENDED){

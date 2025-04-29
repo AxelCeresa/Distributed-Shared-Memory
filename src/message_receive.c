@@ -249,6 +249,14 @@ int recv_req_mutex(int fd, uint64_t request_clock) {
 			dsm.clock++;
 			return send_rep_mutex(fd);
 
+		case WAITING:
+			dsm.clock++;
+			return send_rep_mutex(fd);
+
+		case ENDED:
+			dsm.clock++;
+			return send_rep_mutex(fd);
+
 		case REQUESTING:
 			priority = (dsm_mutex.request_clock < request_clock ||
 						(dsm_mutex.request_clock == request_clock && addr_cmp(fd)));
