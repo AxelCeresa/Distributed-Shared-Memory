@@ -1,4 +1,5 @@
 /* Library + handler & page management */
+#include <pthread.h>
 #include <semaphore.h>
 #include <signal.h>
 #include <string.h>
@@ -24,6 +25,7 @@ struct _dsm dsm;
 struct _page_infos page_infos;
 struct _mutex dsm_mutex;
 struct _threads threads;
+struct _barrier barrier;
 
 bool end = false;
 
@@ -140,17 +142,23 @@ static int initialisation(char *ip, unsigned short port) {
 		dsm.fd_list[i] = -1;
 	}
 
+	/* Multiple Initialisations */
 	dsm_mutex.status = NOT_REQUESTING;
 	dsm.listening_port = port;
 	threads.received_panic = false;
 	threads.connection_in_progress = false;
+	barrier.nb_waiting = 0;
+	barrier.nb_finalized = 0;
 
 	// Initialization of the threads' ressources
 	// They never return an error code
 	pthread_mutex_init(&threads.mutex, NULL);
 	pthread_cond_init(&threads.init_cond, NULL);
+	pthread_cond_init(&threads.connection_in_progress_cond, NULL);
 	pthread_cond_init(&dsm_mutex.access_cond, NULL);
 	pthread_cond_init(&page_infos.page_cond, NULL);
+	pthread_cond_init(&barrier.wait_cond, NULL);
+	pthread_cond_init(&barrier.finalize_cond, NULL);
 
 	check = sem_init(&threads.connection_sem, 0, 0);
 	if (check == -1) goto error_initialisation2;
@@ -173,9 +181,12 @@ error_initialisation3:
 	sem_destroy(&threads.connection_sem);
 error_initialisation2:
 	pthread_mutex_destroy(&threads.mutex);
+	pthread_cond_destroy(&threads.init_cond);
+	pthread_cond_destroy(&threads.connection_in_progress_cond);
 	pthread_cond_destroy(&dsm_mutex.access_cond);
 	pthread_cond_destroy(&page_infos.page_cond);
-	pthread_cond_destroy(&threads.init_cond);
+	pthread_cond_destroy(&barrier.wait_cond);
+	pthread_cond_destroy(&barrier.finalize_cond);
 	close(threads.pipe_accept[0]);
 	close(threads.pipe_accept[1]);
 error_initialisation1:
@@ -213,9 +224,12 @@ static void clean(bool panic) {
 
 	// free threads' ressources
 	pthread_mutex_destroy(&threads.mutex);
+	pthread_cond_destroy(&threads.init_cond);
+	pthread_cond_destroy(&threads.connection_in_progress_cond);
 	pthread_cond_destroy(&dsm_mutex.access_cond);
 	pthread_cond_destroy(&page_infos.page_cond);
-	pthread_cond_destroy(&threads.init_cond);
+	pthread_cond_destroy(&barrier.wait_cond);
+	pthread_cond_destroy(&barrier.finalize_cond);
 	sem_destroy(&threads.connection_sem);
 
 	// close pipes
@@ -459,21 +473,83 @@ int unlock_dsm() {
 	return 0;
 }
 
+int wait_dsm(unsigned int nb){
+	int check;
 
-void finalize_dsm() {
-
-	// check if end
+	// check if an error has occured
 	if(end == true ) {
+		clean(true);
+		exit(1);
+	}
+
+	if (nb == 0){
+		return -1;
+	}
+	
+	pthread_mutex_lock(&threads.mutex);
+
+	barrier.max_waiting = nb;
+	barrier.nb_waiting++;
+	dsm.clock++;
+	for (int i = 1; i < dsm.nb_sites; i++){
+		check = send_wait(dsm.fd_list[i]);
+		if (check < 0){
+			pthread_mutex_unlock(&threads.mutex);
+			return check;
+		}
+	}
+
+	while(barrier.nb_waiting != barrier.max_waiting){
+		pthread_cond_wait(&barrier.wait_cond, &threads.mutex);
+	}
+
+	pthread_mutex_unlock(&threads.mutex);
+
+	return 0;
+}
+
+
+int finalize_dsm() {
+	int check;
+
+	// check if an error has occured
+	if(end == true) {
 		clean(true);
 		exit(1);
 	}
 
 	// Send message end
 	pthread_mutex_lock(&threads.mutex);
+	dsm_mutex.status = ENDED;
+
+	// End of the thread accept
+	char buf = 'E';
+	if (write(threads.pipe_accept[1], &buf, 1) < 1){
+		pthread_mutex_unlock(&threads.mutex);
+		return -1;
+	}
+
+	while(threads.connection_in_progress == true){
+		pthread_cond_wait(&threads.connection_in_progress_cond, &threads.mutex);
+	}
+
+	barrier.nb_finalized++;
 	dsm.clock++;
-	send_end();
+	for (int i = 1; i < dsm.nb_sites; i++){
+		check = send_end(dsm.fd_list[i]);
+		if (check < 0){
+			pthread_mutex_unlock(&threads.mutex);
+			return check;
+		}
+	}
+
+	while(barrier.nb_finalized != dsm.nb_sites){
+		pthread_cond_wait(&barrier.finalize_cond, &threads.mutex);
+	}
+
 	pthread_mutex_unlock(&threads.mutex);
 
 	// No panic
 	clean(false);
+	return 0;
 }

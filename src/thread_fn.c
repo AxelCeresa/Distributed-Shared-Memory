@@ -24,7 +24,7 @@ static int (*msg_handler[MAX_MSG_T+1])(int fd) = {
 	recv_req_connection_owners, recv_rep_connection_owners, NULL,
 	recv_rep_mutex, recv_req_page,
 	recv_rep_page, recv_invalidate,
-	recv_end, NULL
+	recv_wait, recv_end, NULL
 };
 
 void *thread_fn_message(void *arg){
@@ -134,9 +134,12 @@ error_message: /* Error handler : cleanup & exit() */
 	end = true;
 	
 	// Wake up the main thread if necessary
-	pthread_cond_signal(&page_infos.page_cond);
-	pthread_cond_signal(&dsm_mutex.access_cond);
 	pthread_cond_signal(&threads.init_cond);
+	pthread_cond_signal(&threads.connection_in_progress_cond);
+	pthread_cond_signal(&dsm_mutex.access_cond);
+	pthread_cond_signal(&page_infos.page_cond);
+	pthread_cond_signal(&barrier.wait_cond);
+	pthread_cond_signal(&barrier.finalize_cond);
 
 	pthread_mutex_unlock(&threads.mutex);
 	return NULL;
@@ -174,7 +177,7 @@ void* thread_fn_accept(void* arg){
 	poll_list[1].fd = dsm.fd_list[0];
 	poll_list[1].events = POLLIN;
 
-	while(end == false){
+	while(dsm_mutex.status != ENDED){
 		retval = poll(poll_list, 2, -1);
 		if (retval == -1){
 			perror("poll");
@@ -224,6 +227,17 @@ void* thread_fn_accept(void* arg){
 
 			// If the site is already connected -> unblock the semaphore
 			if (instruction == 'E'){
+				int check = 0;
+				if (dsm_mutex.status == WAIT){
+					check = send_wait(fd);
+				}
+				else if (dsm_mutex.status == ENDED){
+					check = send_end(fd);
+				}
+				if (check < 0){
+					pthread_mutex_unlock(&threads.mutex);
+					goto error_accept;
+				}
 				sem_post(&threads.connection_sem);
 			}
 			else{
@@ -251,9 +265,13 @@ error_accept: /* Error handler : cleanup & exit() */
 	end = true;
 
 	// Wake up the main thread if necessary
-	pthread_cond_signal(&page_infos.page_cond);
-	pthread_cond_signal(&dsm_mutex.access_cond);
 	pthread_cond_signal(&threads.init_cond);
+	pthread_cond_signal(&threads.connection_in_progress_cond);
+	pthread_cond_signal(&dsm_mutex.access_cond);
+	pthread_cond_signal(&page_infos.page_cond);
+	pthread_cond_signal(&barrier.wait_cond);
+	pthread_cond_signal(&barrier.finalize_cond);
+	
 
 	pthread_mutex_unlock(&threads.mutex);
 	return NULL;

@@ -25,7 +25,10 @@ int lock_dsm(void *addr, char mode, uint64_t size);
 /* free a previously locked memory area */
 int unlock_dsm();
 
+/* wait at a barrier */
+int wait_dsm(unsigned int nb);
+
 /* free the entire structure */
-void finalize_dsm();
+int finalize_dsm();
 
 #endif

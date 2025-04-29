@@ -23,8 +23,9 @@ typedef char msg_t;
 #define REP_PAGE                7
 #define INVALIDATE              8
 /* CONTROL messages */
-#define END                     9
-#define PANIC                   10
+#define WAIT                    9
+#define END                     10
+#define PANIC                   11
 
 
 #endif

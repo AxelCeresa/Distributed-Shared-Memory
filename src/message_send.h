@@ -19,7 +19,8 @@ int send_rep_page(int fd, int id_page);
 int send_invalidate(int id_page);
 
 /* CONTROL messages */
-int send_end();
+int send_wait(int fd);
+int send_end(int fd);
 int send_panic();
 
 

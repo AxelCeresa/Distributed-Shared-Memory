@@ -127,13 +127,7 @@ int recv_rep_connection(int fd) {
 	while (i < dsm.nb_sites){
 		filedesc = init_communication_socket(dsm.addr_list[i].sin_addr.s_addr, dsm.addr_list[i].sin_port);
 		if(filedesc == -1){
-			// The site has probably end, so it is ignored
-			for (int j = i; j < dsm.nb_sites-1; j++){
-				dsm.addr_list[j].sin_port = dsm.addr_list[j+1].sin_port;
-				dsm.addr_list[j].sin_addr = dsm.addr_list[j+1].sin_addr;
-			}
-			dsm.nb_sites--;
-			continue;
+			return -1;
 		}
 
 		// Send the listening port and the instruction
@@ -404,35 +398,21 @@ int recv_invalidate(int fd) {
 								CONTROL MESSAGES
 *******************************************************************************/
 
+int recv_wait(int fd){
+	barrier.nb_waiting++;
+	if (barrier.nb_waiting == barrier.max_waiting){
+		pthread_cond_signal(&barrier.wait_cond);
+	}
+
+	return 0;
+}
+
 
 int recv_end(int fd) {
-	int check;
-	
-	// Decalage des fd car simplifie TOUT le code
-	bool found = false;
-	for (int i = 1; i < dsm.nb_sites; i++){
-		if (found == true){
-			dsm.fd_list[i-1] = dsm.fd_list[i];
-			dsm.addr_list[i-1] = dsm.addr_list[i];
-			continue;
-		}
-        if (dsm.fd_list[i] == fd){
-            found = true;
-			for (int j = 0; j < page_infos.nb_pages; j++){
-				if (page_infos.owners[j] > i){
-					page_infos.owners[j]--;
-				}
-			}
-        }
-    }
-    dsm.nb_sites--;
-	shutdown(fd, 2);
-	close(fd);
-
-	// Send an update for the poll_list
-	char buf = 'U';
-	check = write(threads.pipe_message[1], &buf, 1);
-	if (check < 0) return check;
+	barrier.nb_finalized++;
+	if (barrier.nb_finalized == dsm.nb_sites){
+		pthread_cond_signal(&barrier.finalize_cond);
+	}
 
 	return 0;
 }

@@ -1,4 +1,5 @@
-#include <stdlib.h>
+#include "message_send.h"
+#include <pthread.h>
 #include <stdbool.h>
 #include "dsm_data.h"
 #include "message.h"
@@ -99,11 +100,19 @@ int send_rep_connection_owners(int fd){
 	check = full_write(fd, page_infos.clock, sizeof(int) * page_infos.nb_pages);
 	if (check < 0) return check;
 
-	// End of the new connection, an other site can be accept
+	// End of the new connection, an other site can be accepted
 	sem_post(&threads.connection_sem);
 	threads.connection_in_progress = false;
 
-	return 0;
+	if (dsm_mutex.status == WAIT){
+		check = send_wait(fd);
+	}
+	else if (dsm_mutex.status == ENDED){
+		pthread_cond_signal(&threads.connection_in_progress_cond);
+		check = send_end(fd);
+	}
+
+	return check;
 }
 
 
@@ -204,51 +213,13 @@ int send_invalidate(int id_page) {
 *******************************************************************************/
 /* we need to check these ones, protocol & implementation */
 
-
-int send_end(){
-	int check;
-
-	if (dsm.nb_sites == 1){
-		return 0;
-	}
-
-	// Calculation of the pages I own
-	int i, j = 0;
-	int nb_page_owned = 0;
-	int *tab_page_id_owned = (int *) malloc(page_infos.nb_pages*sizeof(int));
-
-	for (i = 0; i < page_infos.nb_pages; i++){
-		if (page_infos.owners[i] == 0){
-			nb_page_owned++;
-			tab_page_id_owned[j] = i;
-			j++;
-		}
-	}
-
-	// Send rep_page for the pages I own
-	for (int j = 0; j < nb_page_owned; j++){
-
-		dsm.clock++;
-		
-		for(i = 1; i < dsm.nb_sites; i++) {
-			check = send_rep_page(dsm.fd_list[i], tab_page_id_owned[j]);
-			if (check < 0) goto error_message_send;
-		}
-	}
-	
-	// Send end
-	for(i = 1; i < dsm.nb_sites; i++) {
-		check = send_header(dsm.fd_list[i], END);
-		if(check < 0) goto error_message_send;
-	}
+int send_wait(int fd){
+	return send_header(fd,WAIT);
+}
 
 
-	free(tab_page_id_owned);
-	return 0;
-
-error_message_send:
-	free(tab_page_id_owned);
-	return check;
+int send_end(int fd){
+	return send_header(fd, END);
 }
 
 

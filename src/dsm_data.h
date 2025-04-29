@@ -3,6 +3,7 @@
 
 
 #include <arpa/inet.h>
+#include <bits/pthreadtypes.h>
 #include <pthread.h>
 #include <semaphore.h>
 
@@ -14,9 +15,11 @@
 #define MODE_WRITE      1
 
 /* Ricart-Agrawala status */
-#define REQUESTING		0
-#define NOT_REQUESTING	1
+#define NOT_REQUESTING	0
+#define REQUESTING		1
 #define IN_CS			2
+#define WAITING         3
+#define ENDED             4
 
 
 /* Informations related to the DSM management */
@@ -79,7 +82,18 @@ extern struct _threads {
     sem_t connection_sem;       /* Semaphore blocking the accept thread while initialisation is not completed*/
     bool received_panic;
     bool connection_in_progress;
+    pthread_cond_t connection_in_progress_cond;
 } threads;
+
+
+/* Barriers of the wait_dsm and finalize management */
+extern struct _barrier {
+    unsigned int max_waiting;
+    unsigned int nb_waiting;
+    unsigned int nb_finalized;
+    pthread_cond_t wait_cond;
+    pthread_cond_t finalize_cond;
+} barrier;
 
 
 extern bool end;    /* --- */
