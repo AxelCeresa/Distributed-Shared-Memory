@@ -18,7 +18,6 @@ int recv_req_page(int fd);
 int recv_rep_page(int fd);
 int recv_invalidate(int fd);
 /* CONTROL messages */
-int recv_wait(int fd);
 int recv_end(int fd);
 
 

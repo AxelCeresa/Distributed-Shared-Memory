@@ -127,7 +127,13 @@ int recv_rep_connection(int fd) {
 	while (i < dsm.nb_sites){
 		filedesc = init_communication_socket(dsm.addr_list[i].sin_addr.s_addr, dsm.addr_list[i].sin_port);
 		if(filedesc == -1){
-			return -1;
+			// The site has probably end, so it is ignored
+			for (int j = i; j < dsm.nb_sites-1; j++){
+				dsm.addr_list[j].sin_port = dsm.addr_list[j+1].sin_port;
+				dsm.addr_list[j].sin_addr = dsm.addr_list[j+1].sin_addr;
+			}
+			dsm.nb_sites--;
+			continue;
 		}
 
 		// Send the listening port and the instruction
@@ -249,14 +255,6 @@ int recv_req_mutex(int fd, uint64_t request_clock) {
 			dsm.clock++;
 			return send_rep_mutex(fd);
 
-		case WAITING:
-			dsm.clock++;
-			return send_rep_mutex(fd);
-
-		case ENDED:
-			dsm.clock++;
-			return send_rep_mutex(fd);
-
 		case REQUESTING:
 			priority = (dsm_mutex.request_clock < request_clock ||
 						(dsm_mutex.request_clock == request_clock && addr_cmp(fd)));
@@ -287,10 +285,18 @@ int recv_req_mutex(int fd, uint64_t request_clock) {
  * checks & update the counting variable of "request granted" */
 int recv_rep_mutex(int fd) {
 
-	dsm_mutex.nb_answer--;
+	for (int i = 1; i < dsm.nb_sites; i++){
+		if (dsm.fd_list[i] == fd){
+			if (dsm_mutex.list_answer[i] == 0){
+				dsm_mutex.list_answer[i] = 1;
+				dsm_mutex.nb_answer--;
 
-	if(dsm_mutex.nb_answer == 0)
-		pthread_cond_signal(&(dsm_mutex.access_cond));
+				if(dsm_mutex.nb_answer == 0)
+					pthread_cond_signal(&(dsm_mutex.access_cond));
+			}
+			break;
+		}
+	}
 
 	return 0;
 }
@@ -406,21 +412,47 @@ int recv_invalidate(int fd) {
 								CONTROL MESSAGES
 *******************************************************************************/
 
-int recv_wait(int fd){
-	barrier.nb_waiting++;
-	if (barrier.nb_waiting == barrier.max_waiting){
-		pthread_cond_signal(&barrier.wait_cond);
-	}
-
-	return 0;
-}
-
 
 int recv_end(int fd) {
-	barrier.nb_finalized++;
-	if (barrier.nb_finalized == dsm.nb_sites){
-		pthread_cond_signal(&barrier.finalize_cond);
-	}
+	int check;
+	
+	// Decalage des fd car simplifie TOUT le code
+	bool found = false;
+	for (int i = 1; i < dsm.nb_sites; i++){
+		if (found == true){
+			dsm.fd_list[i-1] = dsm.fd_list[i];
+			dsm.addr_list[i-1] = dsm.addr_list[i];
+			dsm_mutex.list_answer[i-1] = dsm_mutex.list_answer[i];
+			continue;
+		}
+        if (dsm.fd_list[i] == fd){
+            found = true;
+			for (int j = 0; j < page_infos.nb_pages; j++){
+				if (page_infos.owners[j] > i){
+					page_infos.owners[j]--;
+				}
+			}
+
+			if (dsm_mutex.status == REQUESTING){
+				if (dsm_mutex.list_answer[i] == 0){
+					dsm_mutex.list_answer[i] = 1;
+					dsm_mutex.nb_answer--;
+
+					if (dsm_mutex.nb_answer == 0){
+						pthread_cond_signal(&dsm_mutex.access_cond);
+					}
+				}
+			}
+        }
+    }
+    dsm.nb_sites--;
+	shutdown(fd, 2);
+	close(fd);
+
+	// Send an update for the poll_list
+	char buf = 'U';
+	check = write(threads.pipe_message[1], &buf, 1);
+	if (check < 0) return check;
 
 	return 0;
 }

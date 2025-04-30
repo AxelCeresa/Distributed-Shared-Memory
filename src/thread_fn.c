@@ -24,7 +24,7 @@ static int (*msg_handler[MAX_MSG_T+1])(int fd) = {
 	recv_req_connection_owners, recv_rep_connection_owners, NULL,
 	recv_rep_mutex, recv_req_page,
 	recv_rep_page, recv_invalidate,
-	recv_wait, recv_end, NULL
+	recv_end, NULL
 };
 
 void *thread_fn_message(void *arg){
@@ -84,20 +84,8 @@ void *thread_fn_message(void *arg){
 				uint64_t received_clock;
 
 				pthread_mutex_lock(&threads.mutex);
-
-				check = read(dsm.fd_list[i], &msg, sizeof(msg_t));
-				if (check < 0){
-					pthread_mutex_unlock(&threads.mutex);
-					goto error_message;
-				}
-
-				// A site has closed the socket, just continue
-				if (check == 0){
-					pthread_mutex_unlock(&threads.mutex);
-					retval--;
-					continue;
-				}
-				if(full_read(dsm.fd_list[i], &received_clock, sizeof(uint64_t)) < 0){
+				if(full_read(dsm.fd_list[i], &msg, sizeof(msg_t)) < 0 ||
+				   full_read(dsm.fd_list[i], &received_clock, sizeof(uint64_t)) < 0){
 					pthread_mutex_unlock(&threads.mutex);
 					goto error_message;
 				}
@@ -146,12 +134,9 @@ error_message: /* Error handler : cleanup & exit() */
 	end = true;
 	
 	// Wake up the main thread if necessary
-	pthread_cond_signal(&threads.init_cond);
-	pthread_cond_signal(&threads.connection_in_progress_cond);
-	pthread_cond_signal(&dsm_mutex.access_cond);
 	pthread_cond_signal(&page_infos.page_cond);
-	pthread_cond_signal(&barrier.wait_cond);
-	pthread_cond_signal(&barrier.finalize_cond);
+	pthread_cond_signal(&dsm_mutex.access_cond);
+	pthread_cond_signal(&threads.init_cond);
 
 	pthread_mutex_unlock(&threads.mutex);
 	return NULL;
@@ -189,7 +174,7 @@ void* thread_fn_accept(void* arg){
 	poll_list[1].fd = dsm.fd_list[0];
 	poll_list[1].events = POLLIN;
 
-	while(dsm_mutex.status != ENDED){
+	while(end == false){
 		retval = poll(poll_list, 2, -1);
 		if (retval == -1){
 			perror("poll");
@@ -239,17 +224,6 @@ void* thread_fn_accept(void* arg){
 
 			// If the site is already connected -> unblock the semaphore
 			if (instruction == 'E'){
-				int check = 0;
-				if (dsm_mutex.status == WAITING){
-					check = send_wait(fd);
-				}
-				else if (dsm_mutex.status == ENDED){
-					check = send_end(fd);
-				}
-				if (check < 0){
-					pthread_mutex_unlock(&threads.mutex);
-					goto error_accept;
-				}
 				sem_post(&threads.connection_sem);
 			}
 			else{
@@ -277,13 +251,9 @@ error_accept: /* Error handler : cleanup & exit() */
 	end = true;
 
 	// Wake up the main thread if necessary
-	pthread_cond_signal(&threads.init_cond);
-	pthread_cond_signal(&threads.connection_in_progress_cond);
-	pthread_cond_signal(&dsm_mutex.access_cond);
 	pthread_cond_signal(&page_infos.page_cond);
-	pthread_cond_signal(&barrier.wait_cond);
-	pthread_cond_signal(&barrier.finalize_cond);
-	
+	pthread_cond_signal(&dsm_mutex.access_cond);
+	pthread_cond_signal(&threads.init_cond);
 
 	pthread_mutex_unlock(&threads.mutex);
 	return NULL;
