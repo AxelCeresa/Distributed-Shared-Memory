@@ -287,9 +287,11 @@ int recv_rep_mutex(int fd) {
 
 	for (int i = 1; i < dsm.nb_sites; i++){
 		if (dsm.fd_list[i] == fd){
+			printf("%d recv rep_mutex de %d\n", dsm.addr_list[0].sin_port, dsm.addr_list[i].sin_port);
 			if (dsm_mutex.list_answer[i] == 0){
 				dsm_mutex.list_answer[i] = 1;
 				dsm_mutex.nb_answer--;
+				printf("%d nb_answer : %d\n", dsm.addr_list[0].sin_port, dsm_mutex.nb_answer);
 
 				if(dsm_mutex.nb_answer == 0)
 					pthread_cond_signal(&(dsm_mutex.access_cond));
@@ -427,6 +429,7 @@ int recv_end(int fd) {
 		}
         if (dsm.fd_list[i] == fd){
             found = true;
+			printf("%d recv end de %d\n", dsm.addr_list[0].sin_port, dsm.addr_list[i].sin_port);
 			for (int j = 0; j < page_infos.nb_pages; j++){
 				if (page_infos.owners[j] > i){
 					page_infos.owners[j]--;
@@ -437,6 +440,7 @@ int recv_end(int fd) {
 				if (dsm_mutex.list_answer[i] == 0){
 					dsm_mutex.list_answer[i] = 1;
 					dsm_mutex.nb_answer--;
+					printf("%d nb_answer : %d\n", dsm.addr_list[0].sin_port, dsm_mutex.nb_answer);
 
 					if (dsm_mutex.nb_answer == 0){
 						pthread_cond_signal(&dsm_mutex.access_cond);

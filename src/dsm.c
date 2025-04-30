@@ -394,6 +394,8 @@ int lock_dsm(void *addr, char mode, uint64_t size) {
 	dsm_mutex.id_page_begin = offset / page_infos.PAGE_SIZE;
 	dsm_mutex.id_page_end =  (offset + size ) / page_infos.PAGE_SIZE;
 
+	printf("@@@ %d REQUESTING\n", dsm.addr_list[0].sin_port);
+
 	// if alone
 	if(dsm_mutex.nb_answer == 0){
 		dsm_mutex.status = IN_CS;
@@ -421,6 +423,8 @@ int lock_dsm(void *addr, char mode, uint64_t size) {
 		clean(true);
 		return -1;
 	}
+
+	printf("@@@ %d IN_CS\n", dsm.addr_list[0].sin_port);
 
 	/* -> quitter l'attente user pour la section critique (reveil) */
 	dsm_mutex.status = IN_CS;
@@ -474,6 +478,8 @@ void finalize_dsm() {
 		clean(true);
 		exit(1);
 	}
+
+	printf("@@@ %d END\n", dsm.addr_list[0].sin_port);
 
 	// Send message end
 	pthread_mutex_lock(&threads.mutex);

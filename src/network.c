@@ -83,7 +83,7 @@ int init_communication_socket(u_long ip_addr, u_short port) {
         return -1;
     }
     int flag = 1;
-    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, (char *) &flag, sizeof(int));
+    //setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, (char *) &flag, sizeof(int));
 
     return fd;
 }
