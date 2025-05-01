@@ -128,7 +128,7 @@ void *thread_fn_message(void *arg){
 						}
 						break;
 
-					default:			/* by default, calls a function dedicated to the msg tag */
+					default:	/* by default, calls a function dedicated to the msg tag */
 						check = msg_handler[msg](dsm.fd_list[i]);
 						if (check < 0) {
 							pthread_mutex_unlock(&threads.mutex);

@@ -57,12 +57,8 @@ int recv_initialisation(int fd, unsigned short *port, char *instruction){
 /* check if the mutex must stay after the clock incrementation,
 if not, unlock and just return send_rep_connection(fd) */
 int recv_req_connection(int fd) {
-	int check;
-
 	dsm.clock++;
-	check = send_rep_connection(fd);
-
-	return check;
+	return send_rep_connection(fd);
 }
 
 // MUST CHECK HOW THE OWNERS ARE SENT
@@ -147,20 +143,13 @@ int recv_rep_connection(int fd) {
 
 	// Get the owners and clocks of the pages
 	dsm.clock++;
-	check = send_req_connection_owners(fd);
-	if (check < 0) return check;
-
-	return 0;
+	return send_req_connection_owners(fd);
 }
 
 
 int recv_req_connection_owners(int fd){
-	int check;
-
 	dsm.clock++;
-	check = send_rep_connection_owners(fd);
-
-	return check;
+	return send_rep_connection_owners(fd);
 }
 
 
@@ -314,9 +303,7 @@ int recv_req_page(int fd) {
 	}
 
 	dsm.clock++;
-	check = send_rep_page(fd, id_page);
-
-	return (check < 0) ? check : 0;
+	return send_rep_page(fd, id_page);
 }
 
 

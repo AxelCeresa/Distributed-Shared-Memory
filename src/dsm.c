@@ -105,8 +105,7 @@ static int initialisation(char *ip, unsigned short port) {
 	check = inet_pton(AF_INET, ip, &inaddr);
 	if(check != 1) return -1;
 
-	/* Check the network format */
-
+	// Initialization of the informations of this site
 	dsm.addr_list[0].sin_family = AF_INET;
 	dsm.addr_list[0].sin_port = port;
 	dsm.addr_list[0].sin_addr.s_addr = ntohl(inaddr.s_addr);
@@ -121,7 +120,7 @@ static int initialisation(char *ip, unsigned short port) {
 		return -1;
 	}
 
-	// Communication between threads
+	// Initialization of the communication between threads
 	check = pipe(threads.pipe_message);
 	if(check == -1) {
 		perror("pipe");
@@ -133,16 +132,14 @@ static int initialisation(char *ip, unsigned short port) {
 		goto error_initialisation1;
 	}
 
-	/* Initialization of struct _dsm dsm */
-	dsm.clock = 0;
-	dsm.nb_sites = 1;
-
 	/* Initialization to facilitate the clean */
 	for (int i = 0; i < MAX_USER; i++){
 		dsm.fd_list[i] = -1;
 	}
 
-	/* Multiple Initialisations */
+	/* Multiple Initializations */
+	dsm.clock = 0;
+	dsm.nb_sites = 1;
 	dsm_mutex.status = NOT_REQUESTING;
 	dsm.listening_port = port;
 	threads.received_panic = false;
@@ -212,9 +209,8 @@ static void clean(bool panic) {
 		pthread_mutex_unlock(&threads.mutex);
 	}
 	
-	// End of the threads
 
-	// USE THE PIPES
+	// Use of the pipes to make the threads end
 	char buf = 'E';
 	write(threads.pipe_message[1], &buf, 1);
 	write(threads.pipe_accept[1], &buf, 1);
@@ -275,6 +271,7 @@ void *init_dsm(char *ip, unsigned short port, size_t size){
 	dsm.size = size;
 
 	dsm_mutex.size_wait_list = 0;
+
 	// Calculation of the number of pages
 	page_infos.nb_pages = dsm.size / page_infos.PAGE_SIZE;
 	page_infos.nb_pages += ((dsm.size % page_infos.PAGE_SIZE) > 0 ? 1 : 0);
@@ -359,6 +356,7 @@ void *connect_dsm(char *local_ip, unsigned short local_port, char *remote_ip, un
 		goto error_connect_dsm;
 	}
 
+	/* Wait until the end of the initialization */
 	pthread_cond_wait(&threads.init_cond, &threads.mutex);
 	if(end == true) {
 		goto error_connect_dsm;
@@ -422,6 +420,7 @@ int lock_dsm(void *addr, char mode, uint64_t size) {
 		}
 	}
 
+	/* Wait until the agreement of the other sites */
 	pthread_cond_wait(&dsm_mutex.access_cond, &threads.mutex);
 	if (end == true){
 		pthread_mutex_unlock(&threads.mutex);
@@ -473,6 +472,7 @@ int unlock_dsm() {
 	return 0;
 }
 
+
 int wait_dsm(unsigned int nb){
 	int check;
 
@@ -508,6 +508,7 @@ int wait_dsm(unsigned int nb){
 		}
 	}
 
+	/* Wait until every sites are waiting */
 	while(barrier.nb_waiting != barrier.max_waiting){
 		pthread_cond_wait(&barrier.wait_cond, &threads.mutex);
 	}
@@ -552,6 +553,7 @@ int finalize_dsm() {
 		}
 	}
 
+	/* Wait until every sites' end */
 	while(barrier.nb_finalized != dsm.nb_sites){
 		pthread_cond_wait(&barrier.finalize_cond, &threads.mutex);
 	}

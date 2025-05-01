@@ -37,7 +37,7 @@ int send_initialisation(int fd, char instruction){
 	check = full_write(fd, &instruction, sizeof(char));
 	if (check < 0) return check;
 
-	return check;
+	return 0;
 }
 
 
@@ -103,6 +103,7 @@ int send_rep_connection_owners(int fd){
 	// End of the new connection, an other site can be accepted
 	sem_post(&threads.connection_sem);
 	threads.connection_in_progress = false;
+	check = 0;
 
 	if (dsm_mutex.status == WAITING){
 		check = send_wait(fd);
