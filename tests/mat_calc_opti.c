@@ -68,6 +68,7 @@ int main(int argc, char **argv){
             // Calcul de M(i,j)
             for (int k = 0; k < size; k++) {
                 // Lecture premier vecteur
+                // printf("boucle k\n");
                 int x = matrix[i * size + k];
                 // Lecture deuxieme vecteur
                 int y = matrix[k * size + j];

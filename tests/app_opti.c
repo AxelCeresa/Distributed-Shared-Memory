@@ -113,6 +113,7 @@ int main(int argc, char **argv){
 
     gettimeofday(&end, NULL);
     double time = (end.tv_sec - start.tv_sec) + (end.tv_usec - start.tv_usec) / 1e6;
+    printf("Temps d'exécution total : %.3f secondes\n", time);
 
     // Lecture
     check = lock_dsm(matrix+matrix_size, MODE_READ, matrix_size*sizeof(int));
@@ -129,8 +130,6 @@ int main(int argc, char **argv){
         printf("Erreur unlock_dsm\n");
         return 1;
     }
-
-    printf("Temps d'exécution total : %.3f secondes\n", time);
 
     finalize_dsm();
 
