@@ -97,6 +97,7 @@ void *thread_fn_message(void *arg){
 					printf("%d lache le verrou\n", dsm.addr_list[0].sin_port);
 					pthread_mutex_unlock(&threads.mutex);
 					retval--;
+					i++;
 					continue;
 				}
 				if(full_read(dsm.fd_list[i], &received_clock, sizeof(uint64_t)) < 0){
