@@ -6,16 +6,7 @@
 #include <unistd.h>
 
 #include "../src/dsm.h"
-
-void printMatrix(int* matrix, int size) {
-    for (int i = 0; i < size; i++) {
-        for (int j = 0; j < size; j++) {
-            printf("%d ", matrix[i * size + j]);
-        }
-        printf("\n");
-    }
-    printf("\n");
-}
+#include "utils.h"
 
 int main(int argc, char **argv){
     if (argc < 6){
@@ -68,7 +59,7 @@ int main(int argc, char **argv){
             // Calcul de M(i,j)
             for (int k = 0; k < size; k++) {
                 // Lecture premier vecteur
-                // printf("boucle k\n");
+                // printf("boucle k\n")
                 int x = matrix[i * size + k];
                 // Lecture deuxieme vecteur
                 int y = matrix[k * size + j];
