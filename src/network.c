@@ -77,11 +77,23 @@ int init_communication_socket(u_long ip_addr, u_short port) {
         return -1;
     }
 
-    if(connect(fd, (struct sockaddr*) &sa_serveur, sizeof(sa_serveur)) != 0) {
+    // Try multiple times in case the server isn't ready yet
+    int attempts = 5;
+    while (attempts > 0) {
+        if (connect(fd, (struct sockaddr*) &sa_serveur, sizeof(sa_serveur)) == 0) {
+            break; // connected !
+        }
+        attempts--;
+        sleep(1); // wait a little
+    }
+
+    // Error
+    if(attempts == 0) {
         close(fd);
         perror("connect");
         return -1;
     }
+
     int flag = 1;
     setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, (char *) &flag, sizeof(int));
 

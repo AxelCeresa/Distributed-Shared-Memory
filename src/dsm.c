@@ -489,6 +489,14 @@ int wait_dsm(unsigned int nb){
 	pthread_mutex_lock(&threads.mutex);
 
 	dsm_mutex.status = WAITING;
+
+	// To prevent a site from receiving two wait messages from the same person
+	while (threads.connection_in_progress == true){
+		pthread_mutex_unlock(&threads.mutex);
+		sleep(1);
+		pthread_mutex_lock(&threads.mutex);
+	}
+
 	barrier.max_waiting = nb;
 	barrier.nb_waiting++;
 	dsm.clock++;
