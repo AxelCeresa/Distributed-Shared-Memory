@@ -6,8 +6,8 @@
 
 
 /* ACCESS MODE CONSTANTS FOR LOCK_DSM() */
-#define MODE_READ       0
-#define MODE_WRITE      1
+#define MODE_READ		0
+#define MODE_WRITE		1
 
 
 
@@ -18,8 +18,8 @@ void *init_dsm(char *ip, unsigned short port, size_t size);
 void *connect_dsm(char *local_ip, unsigned short local_port, char *remote_ip, unsigned short remote_port);
 
 /* ask for a mutex on the memory area starting 
-   at addr, of size bytes. The mode defines the
-   rights on the memory area */
+	at addr, of size bytes. The mode defines the
+	rights on the memory area */
 int lock_dsm(void *addr, char mode, uint64_t size);
 
 /* free a previously locked memory area */
