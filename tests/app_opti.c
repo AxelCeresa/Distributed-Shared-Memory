@@ -109,9 +109,7 @@ int main(int argc, char **argv){
     }
 
     // wait the process
-    for (int i = 0; i < nb_sites; i++){
-        wait(NULL);
-    }
+    wait_dsm(nb_sites+1);
 
     gettimeofday(&end, NULL);
     double time = (end.tv_sec - start.tv_sec) + (end.tv_usec - start.tv_usec) / 1e6;
@@ -124,7 +122,7 @@ int main(int argc, char **argv){
     }
 
     printf("\nMatrice mise au carré:\n");
-    //printMatrix(matrix+matrix_size, size);
+    printMatrix(matrix+matrix_size, size);
 
     check = unlock_dsm();
     if (check < 0){
@@ -135,5 +133,12 @@ int main(int argc, char **argv){
     printf("Temps d'exécution total : %.3f secondes\n", time);
 
     finalize_dsm();
+
+    printf("Avant wait\n");
+    for (int i = 0; i < nb_sites; i++){
+        wait(NULL);
+    }
+    printf("Après wait\n");
+    
     return 0;
 }

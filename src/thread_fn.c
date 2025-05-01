@@ -174,7 +174,6 @@ void* thread_fn_accept(void* arg){
 
 	val = init_accept_socket(dsm.listening_port);
 	if (val == -1){
-		printf("%d problème init\n", dsm.addr_list[0].sin_port);
 		goto error_accept;
 	}
 	dsm.fd_list[0] = val;
@@ -191,7 +190,6 @@ void* thread_fn_accept(void* arg){
 	poll_list[1].events = POLLIN;
 
 	while(dsm_mutex.status != ENDED){
-		printf("%d Reday to take process\n", dsm.addr_list[0].sin_port);
 		retval = poll(poll_list, 2, -1);
 		if (retval == -1){
 			perror("poll");
@@ -211,7 +209,6 @@ void* thread_fn_accept(void* arg){
 
 			fd = accept(dsm.fd_list[0], (struct sockaddr*) &sock, &size_sock);
 			if (fd == -1){
-				printf("--- %d Connection problem\n", dsm.addr_list[0].sin_port);
 				goto error_accept;
 			}
 			int flag = 1;

@@ -30,7 +30,7 @@ int main(int argc, char **argv){
     int size = atoi(argv[5]);
     int matrix_size = size * size;
 
-    //printf("id %d: local_port=%d, remote_port=%d\n", id, local_port, remote_port);
+    printf("id %d: local_port=%d, remote_port=%d\n", id, local_port, remote_port);
 
     int *matrix = connect_dsm("127.0.0.1", local_port, "127.0.0.1", remote_port);
     if (matrix == NULL){
@@ -60,13 +60,14 @@ int main(int argc, char **argv){
         printf("Erreur lock_dsm\n");
         return 1;
     }
-
+    //printf("Après lock\n");
     for (int i = start_row; i < end_row; i++) {
         for (int j = 0; j < size; j++) {
             int temp = 0;
 
             // Calcul de M(i,j)
             for (int k = 0; k < size; k++) {
+                printf("boucle k\n");
                 // Lecture premier vecteur
                 int x = matrix[i * size + k];
                 // Lecture deuxieme vecteur
@@ -79,6 +80,7 @@ int main(int argc, char **argv){
         }
     }
 
+    //printf("Avant\n");
     check = unlock_dsm();
     if (check < 0) {
         printf("Erreur unlock_dsm\n");
@@ -99,10 +101,11 @@ int main(int argc, char **argv){
         printf("Erreur unlock_dsm\n");
         return 1;
     }
-    printf("Id: %d, result matrix unlock\n", id);
+    //printf("Id: %d, result matrix unlock\n", id);
 
-    //sleep(1);
+
     free(mat_res);
+    wait_dsm(nb_sites+1);
     finalize_dsm();
     return 0;
 }

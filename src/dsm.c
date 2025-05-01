@@ -465,6 +465,7 @@ int unlock_dsm() {
 		}
 	}
 
+	printf("%d Sortie\n", dsm.addr_list[0].sin_port);
 
 	dsm_mutex.status = NOT_REQUESTING;
 	dsm.clock++;
@@ -505,7 +506,6 @@ int wait_dsm(unsigned int nb){
 	barrier.nb_waiting++;
 	dsm.clock++;
 	for (int i = 1; i < dsm.nb_sites; i++){
-		printf("Send wait %d\n", dsm.addr_list[i].sin_port);
 		check = send_wait(dsm.fd_list[i]);
 		if (check < 0){
 			pthread_mutex_unlock(&threads.mutex);
