@@ -137,5 +137,11 @@ int main(int argc, char **argv){
     printf("Temps d'exécution : %.3f secondes\n", time);
 
     finalize_dsm();
+
+    printf("Début wait\n");
+    for (int i = 0; i < nb_sites; i++){
+        wait(NULL);
+    }
+    printf("Fin wait\n");
     return 0;
 }

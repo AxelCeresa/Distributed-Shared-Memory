@@ -495,10 +495,17 @@ int wait_dsm(unsigned int nb){
 	printf("@@@ %d WAITING\n", dsm.addr_list[0].sin_port);
 
 	dsm_mutex.status = WAITING;
+	while(threads.connection_in_progress == true){
+		pthread_mutex_unlock(&threads.mutex);
+		sleep(1);
+		pthread_mutex_lock(&threads.mutex);
+	}
+
 	barrier.max_waiting = nb;
 	barrier.nb_waiting++;
 	dsm.clock++;
 	for (int i = 1; i < dsm.nb_sites; i++){
+		printf("Send wait %d\n", dsm.addr_list[i].sin_port);
 		check = send_wait(dsm.fd_list[i]);
 		if (check < 0){
 			pthread_mutex_unlock(&threads.mutex);
@@ -507,6 +514,7 @@ int wait_dsm(unsigned int nb){
 	}
 
 	while(barrier.nb_waiting != barrier.max_waiting){
+		printf("%d blocage wait --> %d\n", dsm.addr_list[0].sin_port, barrier.nb_waiting);
 		pthread_cond_wait(&barrier.wait_cond, &threads.mutex);
 	}
 
@@ -540,7 +548,7 @@ int finalize_dsm() {
 		pthread_cond_wait(&threads.connection_in_progress_cond, &threads.mutex);
 	}
 
-	printf("@@@ %d ENDING\n", dsm.addr_list[0].sin_port);
+	//printf("@@@ %d ENDING\n", dsm.addr_list[0].sin_port);
 
 	barrier.nb_finalized++;
 	dsm.clock++;
@@ -553,10 +561,12 @@ int finalize_dsm() {
 	}
 
 	while(barrier.nb_finalized != dsm.nb_sites){
+		//printf("%d blocage end --> %d\n", dsm.addr_list[0].sin_port, barrier.nb_finalized);
 		pthread_cond_wait(&barrier.finalize_cond, &threads.mutex);
 	}
 
 	pthread_mutex_unlock(&threads.mutex);
+	printf("@@@ %d ENDED\n", dsm.addr_list[0].sin_port);
 
 	// No panic
 	clean(false);

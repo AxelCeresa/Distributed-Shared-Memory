@@ -70,6 +70,7 @@ int recv_req_connection(int fd) {
 /*
 */
 int recv_rep_connection(int fd) {
+	printf("%d recv rep_connection\n", dsm.addr_list[0].sin_port);
 	int check, filedesc;
 
 	check = full_read(fd, &dsm.size, sizeof(uint64_t));
@@ -127,6 +128,7 @@ int recv_rep_connection(int fd) {
 	while (i < dsm.nb_sites){
 		filedesc = init_communication_socket(dsm.addr_list[i].sin_addr.s_addr, dsm.addr_list[i].sin_port);
 		if(filedesc == -1){
+			printf("%d Connection refused to %d\n", dsm.addr_list[0].sin_port, dsm.addr_list[i].sin_port);
 			return -1;
 		}
 
@@ -300,7 +302,7 @@ int recv_rep_mutex(int fd) {
 			port_other = dsm.addr_list[i].sin_port;
 		}
 	}
-	printf("%d recv rep_mutex de %d\n", dsm.addr_list[0].sin_port, port_other);
+	//printf("%d recv rep_mutex de %d\n", dsm.addr_list[0].sin_port, port_other);
 
 	dsm_mutex.nb_answer--;
 
@@ -345,7 +347,7 @@ int recv_rep_page(int fd) {
 			port_other = dsm.addr_list[i].sin_port;
 		}
 	}
-	printf("%d recv rep_page de %d\n", dsm.addr_list[0].sin_port, port_other);
+	//printf("%d recv rep_page de %d\n", dsm.addr_list[0].sin_port, port_other);
 
 	check = full_read(fd, &id_page, sizeof(int));
 	if (check < 0) return check;
@@ -439,7 +441,7 @@ int recv_wait(int fd){
 	
 
 	barrier.nb_waiting++;
-	printf("%d recv wait de %d --> %d\n", dsm.addr_list[0].sin_port, port_other, barrier.nb_waiting);
+	printf("%d recv wait de %d --> %d : %d\n", dsm.addr_list[0].sin_port, port_other, barrier.nb_waiting, barrier.max_waiting);
 	if (barrier.nb_waiting == barrier.max_waiting){
 		pthread_cond_signal(&barrier.wait_cond);
 	}

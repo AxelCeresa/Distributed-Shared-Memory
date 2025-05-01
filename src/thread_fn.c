@@ -94,6 +94,7 @@ void *thread_fn_message(void *arg){
 				if (check == 0){
 					pthread_mutex_unlock(&threads.mutex);
 					retval--;
+					i++;
 					continue;
 				}
 				if(full_read(dsm.fd_list[i], &received_clock, sizeof(uint64_t)) < 0){
@@ -173,6 +174,7 @@ void* thread_fn_accept(void* arg){
 
 	val = init_accept_socket(dsm.listening_port);
 	if (val == -1){
+		printf("%d problème init\n", dsm.addr_list[0].sin_port);
 		goto error_accept;
 	}
 	dsm.fd_list[0] = val;
@@ -189,6 +191,7 @@ void* thread_fn_accept(void* arg){
 	poll_list[1].events = POLLIN;
 
 	while(dsm_mutex.status != ENDED){
+		printf("%d Reday to take process\n", dsm.addr_list[0].sin_port);
 		retval = poll(poll_list, 2, -1);
 		if (retval == -1){
 			perror("poll");
@@ -208,10 +211,11 @@ void* thread_fn_accept(void* arg){
 
 			fd = accept(dsm.fd_list[0], (struct sockaddr*) &sock, &size_sock);
 			if (fd == -1){
+				printf("--- %d Connection problem\n", dsm.addr_list[0].sin_port);
 				goto error_accept;
 			}
-			//int flag = 1;
-    		//setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, (char *) &flag, sizeof(int));
+			int flag = 1;
+    		setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, (char *) &flag, sizeof(int));
 
 			pthread_mutex_lock(&threads.mutex);
 
