@@ -167,6 +167,9 @@ int send_rep_page(int fd, int id_page) {
 	check = full_write(fd, &id_page, sizeof(int));
 	if (check < 0) return check;
 
+	check = full_write(fd, &(page_infos.clock[id_page]), sizeof(int));
+	if(check < 0) return check;
+
 	check = full_write(fd, addr, page_infos.PAGE_SIZE);
 	if (check < 0) return check;
 

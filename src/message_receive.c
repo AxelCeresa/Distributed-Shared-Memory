@@ -277,24 +277,22 @@ int recv_req_page(int fd) {
 
 /* Receive the content of a page owned by someone else */
 int recv_rep_page(int fd) {
-	int id_page, check;
+	int id_page, clock_page, check;
 
 	check = full_read(fd, &id_page, sizeof(int));
 	if (check < 0) return check;
 
+	check = full_read(fd, &clock_page, sizeof(int));
+	if (check < 0) return check;
+
 	// If invalidate received for this page and the previous owner has replied
 	// Ignore its answer
-	for (int i = 1; i < dsm.nb_sites; i++){
-		if (dsm.fd_list[i] == fd){
-			if (page_infos.owners[id_page] != i){
-				char* buf = malloc(page_infos.PAGE_SIZE);
-				check = full_read(fd, buf, page_infos.PAGE_SIZE);
-				free(buf);
-				if (check < 0) return check;
-				return 0;
-			}
-			break;
-		}
+	if (clock_page < page_infos.clock[id_page]){
+		char* buf = malloc(page_infos.PAGE_SIZE);
+		check = full_read(fd, buf, page_infos.PAGE_SIZE);
+		free(buf);
+		if (check < 0) return check;
+		return 0;
 	}
 	
 
