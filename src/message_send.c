@@ -1,6 +1,7 @@
 #include "message_send.h"
 #include <pthread.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include "dsm_data.h"
 #include "message.h"
 #include "network.h"
@@ -77,10 +78,29 @@ int send_rep_connection(int fd) {
 		if (check < 0) return check;
 	}
 
+	for (int i = 0; i < page_infos.nb_pages; i++){
+		if (page_infos.owners[i] == 0){
+			check = send_invalidate(fd, i);
+			if (check < 0) return check;
+		}
+	}
+
+	// End of the new connection, an other site can be accepted
+	sem_post(&threads.connection_sem);
+	threads.connection_in_progress = false;
+
+	if (dsm_mutex.status == WAITING){
+		//check = send_wait(fd);
+	}
+	else if (dsm_mutex.status == ENDED){
+		pthread_cond_signal(&threads.connection_in_progress_cond);
+		//check = send_end(fd);
+	}
+
+	return check;
+
 	/* read(ack) : find another solution because we need to leave the function */
 	/* write(ack) : idem */
-
-	return 0;
 }
 
 
@@ -160,6 +180,16 @@ int send_rep_mutex(int fd) {
 int send_req_page(int fd, int id_page) {
 	int check;
 
+	int other_port;
+	for (int i = 1; i < dsm.nb_sites; i++){
+		if (dsm.fd_list[i] == fd){
+			other_port = dsm.addr_list[i].sin_port;
+			break;
+		}
+	}
+
+	printf("%d send req_page à %d\n", dsm.addr_list[0].sin_port, other_port);
+
 	check = send_header(fd, REQ_PAGE);
 	if(check < 0) return check;
 
@@ -191,19 +221,17 @@ int send_rep_page(int fd, int id_page) {
 
 /* Broadcast the invalidation of a page to everyone in the network
  * called only in unlock_dsm() */
-int send_invalidate(int id_page) {
+int send_invalidate(int fd, int id_page) {
 	int check;
 
-	for(int i = 1; i < dsm.nb_sites; i++) {
-		check = send_header(dsm.fd_list[i], INVALIDATE);
-		if(check < 0) return check;
+	check = send_header(fd, INVALIDATE);
+	if(check < 0) return check;
 
-		check = full_write(dsm.fd_list[i], &id_page, sizeof(int));
-		if(check < 0) return check;
+	check = full_write(fd, &id_page, sizeof(int));
+	if(check < 0) return check;
 
-		check = full_write(dsm.fd_list[i], &(page_infos.clock[id_page]), sizeof(int));
-		if(check < 0) return check;
-	}
+	check = full_write(fd, &(page_infos.clock[id_page]), sizeof(int));
+	if(check < 0) return check;
 
 	return 0;
 }
@@ -229,6 +257,7 @@ int send_panic() {
 	 * just send an other PANIC to it 
 	 * Else send panic to every sites */
 
+	printf("%d send panic\n", dsm.addr_list[0].sin_port);
 	if (threads.received_panic == true){
 		if (threads.connection_in_progress == true){
 			send_header(dsm.fd_list[dsm.nb_sites-1], PANIC);

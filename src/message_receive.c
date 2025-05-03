@@ -147,10 +147,8 @@ int recv_rep_connection(int fd) {
 		return -1;
 	}
 
-	// Get the owners and clocks of the pages
-	dsm.clock++;
-	check = send_req_connection_owners(fd);
-	if (check < 0) return check;
+	// Wakeup the main thread
+	pthread_cond_signal(&(threads.init_cond));
 
 	return 0;
 }
@@ -325,6 +323,8 @@ int recv_req_page(int fd) {
 	check = full_read(fd, &id_page, sizeof(int));
 	if(check < 0) return check;
 
+	printf("%d recv req_page, proprio : %d\n", dsm.addr_list[0].sin_port, dsm.addr_list[page_infos.owners[id_page]].sin_port);
+
 	// If I don't own the page (Message Invalidate received between the send and the receive)
 	if (page_infos.owners[id_page] != 0){
 		return 0;
@@ -347,7 +347,7 @@ int recv_rep_page(int fd) {
 			port_other = dsm.addr_list[i].sin_port;
 		}
 	}
-	//printf("%d recv rep_page de %d\n", dsm.addr_list[0].sin_port, port_other);
+	printf("%d recv rep_page de %d\n", dsm.addr_list[0].sin_port, port_other);
 
 	check = full_read(fd, &id_page, sizeof(int));
 	if (check < 0) return check;
@@ -388,6 +388,16 @@ int recv_rep_page(int fd) {
 /* Update (if needed) the owners list and the rights on the page */
 int recv_invalidate(int fd) {
 	int check, id_page, invalidation_clock;
+
+	int port_other;
+	for (int i = 1; i < dsm.nb_sites; i++){
+		if (dsm.fd_list[i] == fd){
+			port_other = dsm.addr_list[i].sin_port;
+			break;
+		}
+	}
+
+	printf("%d recv invalidate de %d\n", dsm.addr_list[0].sin_port, port_other);
 
 	check = full_read(fd, &id_page, sizeof(int));
 	if(check < 0) return check;
@@ -441,7 +451,7 @@ int recv_wait(int fd){
 	
 
 	barrier.nb_waiting++;
-	printf("%d recv wait de %d --> %d : %d\n", dsm.addr_list[0].sin_port, port_other, barrier.nb_waiting, barrier.max_waiting);
+	//printf("%d recv wait de %d --> %d : %d\n", dsm.addr_list[0].sin_port, port_other, barrier.nb_waiting, barrier.max_waiting);
 	if (barrier.nb_waiting == barrier.max_waiting){
 		pthread_cond_signal(&barrier.wait_cond);
 	}

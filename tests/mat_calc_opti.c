@@ -64,10 +64,9 @@ int main(int argc, char **argv){
     for (int i = start_row; i < end_row; i++) {
         for (int j = 0; j < size; j++) {
             int temp = 0;
-
             // Calcul de M(i,j)
             for (int k = 0; k < size; k++) {
-                printf("boucle k\n");
+                //printf("boucle k\n");
                 // Lecture premier vecteur
                 int x = matrix[i * size + k];
                 // Lecture deuxieme vecteur
@@ -80,7 +79,7 @@ int main(int argc, char **argv){
         }
     }
 
-    //printf("Avant\n");
+    printf("Avant\n");
     check = unlock_dsm();
     if (check < 0) {
         printf("Erreur unlock_dsm\n");

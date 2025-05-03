@@ -122,7 +122,7 @@ int main(int argc, char **argv){
     }
 
     printf("\nMatrice mise au carré:\n");
-    printMatrix(matrix+matrix_size, size);
+    //printMatrix(matrix+matrix_size, size);
 
     check = unlock_dsm();
     if (check < 0){

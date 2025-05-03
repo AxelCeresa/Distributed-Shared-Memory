@@ -457,10 +457,12 @@ int unlock_dsm() {
 		for (int i = dsm_mutex.id_page_begin; i <= dsm_mutex.id_page_end; i++){
 			dsm.clock++;
 			page_infos.clock[i]++;
-			check = send_invalidate(i);
-			if (check < 0){
-				clean(true);
-				exit(1);
+			for (int j = 1; j < dsm.nb_sites; j++){
+				check = send_invalidate(dsm.fd_list[j], i);
+				if (check < 0){
+					clean(true);
+					exit(1);
+				}
 			}
 		}
 	}
@@ -496,12 +498,6 @@ int wait_dsm(unsigned int nb){
 	printf("@@@ %d WAITING\n", dsm.addr_list[0].sin_port);
 
 	dsm_mutex.status = WAITING;
-	while(threads.connection_in_progress == true){
-		pthread_mutex_unlock(&threads.mutex);
-		sleep(1);
-		pthread_mutex_lock(&threads.mutex);
-	}
-
 	barrier.max_waiting = nb;
 	barrier.nb_waiting++;
 	dsm.clock++;
