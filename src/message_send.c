@@ -100,38 +100,6 @@ int send_rep_connection(int fd) {
 }
 
 
-int send_req_connection_owners(int fd) {
-	return send_header(fd, REQ_CONNECTION_OWNERS);
-}
-
-int send_rep_connection_owners(int fd){
-	int check;
-
-	check = send_header(fd, REP_CONNECTION_OWNERS);
-	if (check < 0) return check;
-
-	check = full_write(fd, page_infos.owners, sizeof(int) * page_infos.nb_pages);
-	if (check < 0) return check;
-
-	check = full_write(fd, page_infos.clock, sizeof(int) * page_infos.nb_pages);
-	if (check < 0) return check;
-
-	// End of the new connection, an other site can be accepted
-	sem_post(&threads.connection_sem);
-	threads.connection_in_progress = false;
-	check = 0;
-
-	if (dsm_mutex.status == WAITING){
-		check = send_wait(fd);
-	}
-	else if (dsm_mutex.status == ENDED){
-		pthread_cond_signal(&threads.connection_in_progress_cond);
-		check = send_end(fd);
-	}
-
-	return check;
-}
-
 
 /*******************************************************************************
 								MUTEX MESSAGES

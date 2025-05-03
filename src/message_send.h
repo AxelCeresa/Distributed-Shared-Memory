@@ -2,12 +2,10 @@
 #define __MESSAGE_SEND_H__
 
 
-/* NETWORK messages */
+/* CONNEXION messages */
 int send_initialisation(int fd, char instruction);
 int send_req_connection(int fd);
 int send_rep_connection(int fd);
-int send_req_connection_owners(int fd);
-int send_rep_connection_owners(int fd);
 
 /* MUTEX messages */
 int send_req_mutex(int fd);

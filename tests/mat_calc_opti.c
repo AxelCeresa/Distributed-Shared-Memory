@@ -6,7 +6,6 @@
 #include <unistd.h>
 
 #include "../src/dsm.h"
-#include "utils.h"
 
 int main(int argc, char **argv){
     if (argc < 6){
@@ -59,7 +58,6 @@ int main(int argc, char **argv){
             // Calcul de M(i,j)
             for (int k = 0; k < size; k++) {
                 // Lecture premier vecteur
-                // printf("boucle k\n")
                 int x = matrix[i * size + k];
                 // Lecture deuxieme vecteur
                 int y = matrix[k * size + j];
@@ -91,7 +89,6 @@ int main(int argc, char **argv){
         printf("Erreur unlock_dsm\n");
         return 1;
     }
-    //printf("Id: %d, result matrix unlock\n", id);
 
 
     free(mat_res);

@@ -148,39 +148,6 @@ int recv_rep_connection(int fd) {
 }
 
 
-int recv_req_connection_owners(int fd){
-	dsm.clock++;
-	return send_rep_connection_owners(fd);
-}
-
-
-int recv_rep_connection_owners(int fd){
-	int check;
-	int owners[page_infos.nb_pages];
-	int clock_page[page_infos.nb_pages];
-
-	// Fetch owners of pages
-	check = full_read(fd, owners, sizeof(int)*page_infos.nb_pages);
-	if (check < 0) return check;
-
-	// Fetch clocks of pages
-	check = full_read(fd, clock_page, sizeof(int)*page_infos.nb_pages);
-	if (check < 0) return check;
-
-	// Check if an invalidate has been received
-	for (int i = 0; i < page_infos.nb_pages; i++){
-		if (page_infos.clock[i] < clock_page[i]){
-			page_infos.owners[i] = owners[i] + 1; // The indice must be shifted by one
-			page_infos.clock[i] = clock_page[i];
-		}
-	}
-
-	// Wakeup the main thread
-	pthread_cond_signal(&(threads.init_cond));
-
-	return 0;
-}
-
 
 /*******************************************************************************
 								MUTEX MESSAGES
