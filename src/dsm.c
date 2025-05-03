@@ -421,11 +421,13 @@ int lock_dsm(void *addr, char mode, uint64_t size) {
 	}
 
 	/* Wait until the agreement of the other sites */
-	pthread_cond_wait(&dsm_mutex.access_cond, &threads.mutex);
-	if (end == true){
-		pthread_mutex_unlock(&threads.mutex);
-		clean(true);
-		return -1;
+	while (dsm_mutex.nb_answer != 0){
+		pthread_cond_wait(&dsm_mutex.access_cond, &threads.mutex);
+		if (end == true){
+			pthread_mutex_unlock(&threads.mutex);
+			clean(true);
+			return -1;
+		}
 	}
 
 	/* -> quitter l'attente user pour la section critique (reveil) */
