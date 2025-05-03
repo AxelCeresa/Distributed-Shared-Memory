@@ -162,7 +162,7 @@ error_message: /* Error handler : cleanup & exit() */
 /***********************************Thread accept***********************************/
 
 void* thread_fn_accept(void* arg){
-	int val, fd, retval;
+	int val, fd, retval, check;
 	struct sockaddr_in sock;
 	socklen_t size_sock = sizeof(struct sockaddr_in);
 
@@ -238,19 +238,32 @@ void* thread_fn_accept(void* arg){
 				goto error_accept;
 			}
 
-			// If the site is already connected -> unblock the semaphore
+			// check the status and send it if needed
+			check = 0;
+			if (dsm_mutex.status == WAITING){
+				check = send_wait(fd);
+			}
+			else if (dsm_mutex.status == ENDED){
+				check = send_end(fd);
+			}
+			if (check < 0){
+				pthread_mutex_unlock(&threads.mutex);
+				goto error_accept;
+			}
+
+			/*	If the site is already connected -> 
+				send invalidate if necessary and unblock the semaphore */
 			if (instruction == 'E'){
-				int check = 0;
-				if (dsm_mutex.status == WAITING){
-					check = send_wait(fd);
+				for (int i = 0; i < page_infos.nb_pages; i++){
+					if (page_infos.owners[i] == 0){
+						check = send_invalidate(fd, i);
+						if (check < 0){
+							pthread_mutex_unlock(&threads.mutex);
+							goto error_accept;
+						}
+					}
 				}
-				else if (dsm_mutex.status == ENDED){
-					check = send_end(fd);
-				}
-				if (check < 0){
-					pthread_mutex_unlock(&threads.mutex);
-					goto error_accept;
-				}
+				
 				sem_post(&threads.connection_sem);
 			}
 			else{
@@ -258,7 +271,7 @@ void* thread_fn_accept(void* arg){
 			}
 
 			if (dsm_mutex.status == REQUESTING){
-				int check = send_req_mutex(fd);
+				check = send_req_mutex(fd);
 				if (check < 0){
 					pthread_mutex_unlock(&threads.mutex);
 					goto error_accept;

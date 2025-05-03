@@ -80,7 +80,23 @@ int send_rep_connection(int fd) {
 	/* read(ack) : find another solution because we need to leave the function */
 	/* write(ack) : idem */
 
-	return 0;
+	for (int i = 0; i < page_infos.nb_pages; i++){
+		if (page_infos.owners[i] == 0){
+			check = send_invalidate(fd, i);
+			if (check < 0) return check;
+		}
+	}
+
+	// End of the new connection, an other site can be accepted
+	sem_post(&threads.connection_sem);
+	threads.connection_in_progress = false;
+	check = 0;
+
+	if (dsm_mutex.status == ENDED){
+		pthread_cond_signal(&threads.connection_in_progress_cond);
+	}
+
+	return check;
 }
 
 
@@ -190,21 +206,19 @@ int send_rep_page(int fd, int id_page) {
 }
 
 
-/* Broadcast the invalidation of a page to everyone in the network
+/* Send the invalidation of a page to the site represented by fd
  * called only in unlock_dsm() */
-int send_invalidate(int id_page) {
+int send_invalidate(int fd, int id_page) {
 	int check;
 
-	for(int i = 1; i < dsm.nb_sites; i++) {
-		check = send_header(dsm.fd_list[i], INVALIDATE);
-		if(check < 0) return check;
+	check = send_header(fd, INVALIDATE);
+	if(check < 0) return check;
 
-		check = full_write(dsm.fd_list[i], &id_page, sizeof(int));
-		if(check < 0) return check;
+	check = full_write(fd, &id_page, sizeof(int));
+	if(check < 0) return check;
 
-		check = full_write(dsm.fd_list[i], &(page_infos.clock[id_page]), sizeof(int));
-		if(check < 0) return check;
-	}
+	check = full_write(fd, &(page_infos.clock[id_page]), sizeof(int));
+	if(check < 0) return check;
 
 	return 0;
 }

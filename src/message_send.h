@@ -16,7 +16,7 @@ int send_rep_mutex(int fd);
 /* PAGES messages */
 int send_req_page(int fd, int id_page);
 int send_rep_page(int fd, int id_page);
-int send_invalidate(int id_page);
+int send_invalidate(int fd, int id_page);
 
 /* CONTROL messages */
 int send_wait(int fd);

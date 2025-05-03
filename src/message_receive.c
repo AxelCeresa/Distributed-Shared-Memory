@@ -141,9 +141,10 @@ int recv_rep_connection(int fd) {
 		return -1;
 	}
 
-	// Get the owners and clocks of the pages
-	dsm.clock++;
-	return send_req_connection_owners(fd);
+	// Wakeup the main thread
+	pthread_cond_signal(&(threads.init_cond));
+
+	return 0;
 }
 
 
