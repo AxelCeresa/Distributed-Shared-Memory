@@ -22,32 +22,33 @@ int main(int argc, char **argv){
 
     printf("id %d: local_port=%d, remote_port=%d\n", id, local_port, remote_port);
 
+    // Connection to the DSM
     int *matrix = connect_dsm("127.0.0.1", local_port, "127.0.0.1", remote_port);
     if (matrix == NULL){
-        printf("Erreur init_dsm\n");
+        printf("Error init_dsm\n");
         return 1;
     }
 
     int check;
 
-    int *mat_res = (int *)malloc(sizeof(int)*matrix_size);
+    int *mat_res = (int *) malloc(sizeof(int)*matrix_size);
 
     if (mat_res == NULL) {
-        printf("Erreur malloc\n");
+        printf("Error malloc\n");
         return 1;
     }
 
-    // Determine sur quelles lignes le site va travailler
+    // Decide what lines a site has to take care
     int rows_per_proc = size / nb_sites;
     int remainder = size % nb_sites;
-    int start_row = id * rows_per_proc + (id<remainder? id: remainder);
-    int end_row = start_row + rows_per_proc + (id<remainder? 1: 0);
+    int start_row = id * rows_per_proc + (id < remainder ? id : remainder);
+    int end_row = start_row + rows_per_proc + (id < remainder ? 1 : 0);
 
     //printf("id: %d, start_raw: %d, end_raw: %d\n", id, start_row, end_row);
 
     check = lock_dsm(matrix, MODE_READ, matrix_size*sizeof(int));
     if (check < 0) {
-        printf("Erreur lock_dsm\n");
+        printf("Error lock_dsm\n");
         return 1;
     }
 
@@ -55,11 +56,13 @@ int main(int argc, char **argv){
         for (int j = 0; j < size; j++) {
             int temp = 0;
 
-            // Calcul de M(i,j)
+            // Calculation of M(i,j)
             for (int k = 0; k < size; k++) {
-                // Lecture premier vecteur
+
+                // Read of the first vector
                 int x = matrix[i * size + k];
-                // Lecture deuxieme vecteur
+
+                // Read of the second vector
                 int y = matrix[k * size + j];
 
                 temp += x * y;
@@ -71,14 +74,14 @@ int main(int argc, char **argv){
 
     check = unlock_dsm();
     if (check < 0) {
-        printf("Erreur unlock_dsm\n");
+        printf("Error unlock_dsm\n");
         return 1;
     }
 
-    // Ecriture du resultat
+    // Writing of the result
     check = lock_dsm(matrix+matrix_size + (start_row*size), MODE_WRITE, (end_row-start_row)*size*sizeof(int));
     if (check < 0) {
-        printf("Erreur lock_dsm\n");
+        printf("Error lock_dsm\n");
         return 1;
     }
 
@@ -86,7 +89,7 @@ int main(int argc, char **argv){
 
     check = unlock_dsm();
     if (check < 0) {
-        printf("Erreur unlock_dsm\n");
+        printf("Error unlock_dsm\n");
         return 1;
     }
 

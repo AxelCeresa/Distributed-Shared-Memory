@@ -23,49 +23,49 @@ int main(int argc, char **argv){
     int check;
 
     if (nb_sites < 1) {
-        printf("Le nombre de sites doit être positif.\n");
+        printf("The number of sites must be strictly positive.\n");
         return 1;
     }
     if (nb_sites > size) {
-        printf("Le nombre de sites doit être inférieur à la taille de la matrice.\n");
+        printf("The number of sites must be strictly lower than the size of the matrix.\n");
         return 1;
     }
     if (size < 2) {
-        printf("La taille de la matrice doit être au moins 2.\n");
+        printf("The size of the matrix must be greater than 2.\n");
         return 1;
     }
 
     int matrix_size = size * size;
 
-    // Alloue une zone mémoire pour stocker la matrice initiale et le resultat
+    /* Allocate a memory area to store the initial matrix and the result one */
     int *matrix = init_dsm("127.0.0.1", port, sizeof(int)*matrix_size*2);
     if (matrix == NULL){
-        printf("Erreur init_dsm\n");
+        printf("Error init_dsm\n");
         return 1;
     }
 
     check = lock_dsm(matrix, MODE_WRITE, matrix_size*sizeof(int));
     if (check < 0){
-        printf("Erreur lock_dsm\n");
+        printf("Error lock_dsm\n");
         return 1;
     }
 
-    // Initialise la matrice avec des entiers aléatoires entre 0 et 10
+    // Initialize the matrix with randomly chosen integers between 0 and 10
     srand(time(NULL));
     initializeMatrix(matrix, size);
-    //printf("Matrice initiale:\n");
+    //printf("Initial Matrix :\n");
     //printMatrix(matrix, size);
 
     check = unlock_dsm();
     if (check < 0){
-        printf("Erreur unlock_dsm\n");
+        printf("Error unlock_dsm\n");
         return 1;
     }
 
     struct timeval start, end;
     gettimeofday(&start, NULL);
 
-    // Start other process
+    // Start the other process
     for (int i = 0; i < nb_sites; i++){
         check = fork();
         if (check == -1){
@@ -95,44 +95,44 @@ int main(int argc, char **argv){
 
     gettimeofday(&end, NULL);
     double time = (end.tv_sec - start.tv_sec) + (end.tv_usec - start.tv_usec) / 1e6;
-    printf("\nTemps d'exécution total : %.3f secondes\n", time);
+    printf("\nTotal execution time : %.3f seconds\n", time);
 
-    // Lecture résultat
+    // Check the results
     check = lock_dsm(matrix, MODE_READ, 2*matrix_size*sizeof(int));
     if (check < 0){
-        printf("Erreur lock_dsm\n");
+        printf("Error lock_dsm\n");
         return 1;
     }
     
+    // Check if the results are correct (this takes more time)
     if (verif) {
-        // Vérifie le résultat obtenue (plus long)
-        int *mat_res = (int *)malloc(sizeof(int)*matrix_size);
+        int *mat_res = (int *) malloc(sizeof(int)*matrix_size);
         if (mat_res == NULL){
-            printf("Erreur malloc\n");
+            printf("Error malloc\n");
             return 1;
         }
 
-        // Calcul multithread
+        // multi-threaded calculation
         threadsCalcul(matrix, mat_res, size, 1);
 
-        // Compare les 2 matrices résultat
+        // Comparison between the two matrix
         if (!verifyMatrix(matrix+matrix_size, mat_res, size)) {
-            printf("Calcul de la matrice carrée incorrect.\n");
+            printf("The calculation of the matrix is incorrect.\n");
         } else {
-            printf("Calcul correct.\n");
+            printf("Correct calculation.\n");
         }
 
         free(mat_res);
     }
 
-    // Affichege de la matrice resultat (ne pas faire si grosse matrice)
+    // Display of the result matrix (to avoid if the matrix is big)
 
-    //printf("\nMatrice mise au carré:\n");
+    //printf("\nSquared matrix :\n");
     //printMatrix(matrix+matrix_size, size);
 
     check = unlock_dsm();
     if (check < 0){
-        printf("Erreur unlock_dsm\n");
+        printf("Error unlock_dsm\n");
         return 1;
     }
 
