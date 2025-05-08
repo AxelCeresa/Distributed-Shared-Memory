@@ -3,12 +3,11 @@
 
 
 #include <arpa/inet.h>
-#include <bits/pthreadtypes.h>
 #include <pthread.h>
 #include <semaphore.h>
 
 
-#define MAX_USER		10
+#define MAX_USER		15
 
 /* Access Modes */
 #define MODE_READ		0
@@ -31,7 +30,7 @@ extern struct _dsm {
 	/* Informations related to the peers : { file descriptor, IP, PORT }
 	 * For i > 0, fd_list[i] is the file descriptor linked to the addr_list[i] 
 	 * internet address */
-	int fd_list[MAX_USER];					/* Filedescriptors of the sites in the system */
+	int fd_list[MAX_USER];					/* File descriptors of the sites in the system */
 	struct sockaddr_in addr_list[MAX_USER];	/* Ip address and listening ports of the sites in the system */
 	unsigned short listening_port;			/* Port where this site is listening for a connection */
 
@@ -89,7 +88,7 @@ extern struct _barrier {
 } barrier;
 
 
-extern bool end;	/* --- */
+extern bool end;	/* Boolean specifier for software's ending */
 
 
 #endif

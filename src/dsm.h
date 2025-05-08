@@ -2,13 +2,13 @@
 #define DSM_H
 
 
-#include <netinet/in.h>
+#include <stddef.h>
+#include <stdint.h>
 
 
 /* ACCESS MODE CONSTANTS FOR LOCK_DSM() */
 #define MODE_READ		0
 #define MODE_WRITE		1
-
 
 
 /* Initialize a DSM of size bytes on the given internet addr */
