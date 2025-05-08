@@ -98,6 +98,7 @@ void *thread_fn_message(void *arg){
     pthread_sigmask(SIG_BLOCK, &signal_set, NULL);
 
 	
+	/* Creation of the poll list */
 	pthread_mutex_lock(&threads.mutex);
 	poll_list[0].fd = threads.pipe_message[0];
 	poll_list[0].events = POLLIN;
@@ -124,11 +125,13 @@ void *thread_fn_message(void *arg){
 				goto error_message;
 			}
 			if (buf == 'E'){
+				/* End the message thread */
 				return NULL;
 			}
 		}
 
 		if (poll_list[1].revents & POLLIN){
+			/* Connection request received from a site */
 			pthread_mutex_lock(&threads.mutex);
 			check = accept_new_site();
 			if (check < 0){
@@ -136,7 +139,7 @@ void *thread_fn_message(void *arg){
 				goto error_message;
 			}
 
-			/* Update the list of file descriptor */
+			/* Update the poll list */
 			for (i = 1; i < dsm.nb_sites; i++){
 				poll_list[i+1].fd = dsm.fd_list[i];
 				poll_list[i+1].events = POLLIN;
@@ -148,12 +151,14 @@ void *thread_fn_message(void *arg){
 
 		i = 2;
 		while(retval > 0) {
+			/* At least one message has been received */
 			if(poll_list[i].revents & POLLIN) {
 				msg_t msg;
 				uint64_t received_clock;
 
 				pthread_mutex_lock(&threads.mutex);
 
+				// Recuperation of the message's type
 				check = read(dsm.fd_list[i-1], &msg, sizeof(msg_t));
 				if (check < 0){
 					pthread_mutex_unlock(&threads.mutex);
@@ -167,6 +172,8 @@ void *thread_fn_message(void *arg){
 					i++;
 					continue;
 				}
+
+				/* Recuperation of the message's clock */
 				if(full_read(dsm.fd_list[i-1], &received_clock, sizeof(uint64_t)) < 0){
 					pthread_mutex_unlock(&threads.mutex);
 					goto error_message;

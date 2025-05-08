@@ -261,6 +261,7 @@ void *init_dsm(char *ip, unsigned short port, size_t size){
 		page_infos.clock[i] = 0;
 	}
 
+	/* Creation of the Server Socket */
 	int fd_accept = init_accept_socket(dsm.listening_port);
 	if (fd_accept == -1){
 		return NULL;
@@ -303,7 +304,7 @@ void *connect_dsm(char *local_ip, unsigned short local_port, char *remote_ip, un
 	page_infos.owners = NULL;
 	page_infos.clock = NULL;
 	
-
+	/* Creation of the Server Socket */
 	int fd_accept = init_accept_socket(dsm.listening_port);
 	if (fd_accept == -1){
 		return NULL;
