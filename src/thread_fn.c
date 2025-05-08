@@ -157,7 +157,7 @@ void *thread_fn_message(void *arg) {
 			}
 
 			/* Update the poll list with the new member */
-			poll_list[dsm.nb_sites] = dsm.fd_list[dsm.nb_sites-1];
+			poll_list[dsm.nb_sites].fd = dsm.fd_list[dsm.nb_sites-1];
 			poll_list[dsm.nb_sites].events = POLLIN;
 			size_poll_list++;
 
