@@ -10,16 +10,16 @@ else
 endif
 
 
-all: app_thread app_dsm_opti mat_calc_opti
+all: app_thread app_local_sites calc_local_sites
 
 app_thread : app_thread.o utils.o src
 	gcc $(FLAGS) -o $@ app_thread.o $(obj)
 
-app_dsm_opti : app_dsm_opti.o utils.o src
-	gcc $(FLAGS) -o $@ app_dsm_opti.o $(obj)
+app_local_sites : app_local_sites.o utils.o src
+	gcc $(FLAGS) -o $@ app_local_sites.o $(obj)
 
-mat_calc_opti : mat_calc_opti.o utils.o src
-	gcc $(FLAGS) -o $@ mat_calc_opti.o $(obj)
+calc_local_sites : calc_local_sites.o utils.o src
+	gcc $(FLAGS) -o $@ calc_local_sites.o $(obj)
 
 utils.o: utils.c utils.h
 	gcc -o $@ -c $< $(FLAGS)
@@ -32,8 +32,8 @@ src:
 
 clean:
 	@cd $(SRC) && $(MAKE) clean
-	@if [ -e app_dsm_opti ]; then rm app_dsm_opti; rm app_dsm_opti.o; fi;
-	@if [ -e mat_calc_opti ]; then rm mat_calc_opti; rm mat_calc_opti.o; fi;
+	@if [ -e app_local_sites ]; then rm app_local_sites; rm app_local_sites.o; fi;
+	@if [ -e calc_local_sites ]; then rm calc_local_sites; rm calc_local_sites.o; fi;
 	@if [ -e app_thread ]; then rm app_thread; rm app_thread.o; fi;
 	@if [ -e utils.o ]; then rm utils.o; fi;
 

@@ -83,7 +83,7 @@ int main(int argc, char **argv){
             sprintf(bid, "%d", id);
             sprintf(nb_sites_str, "%d", nb_sites);
             sprintf(size_str, "%d", size);
-            execlp("./mat_calc_opti", "./mat_calc_opti", local_port, remote_port, bid, nb_sites_str, size_str, NULL);
+            execlp("./calc_local_sites", "./calc_local_sites", local_port, remote_port, bid, nb_sites_str, size_str, NULL);
             perror("execlp");
             return 1;
         }
