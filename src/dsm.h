@@ -17,18 +17,18 @@ void *init_dsm(char *ip, unsigned short port, size_t size);
 /* Connect to an existing DSM */
 void *connect_dsm(char *local_ip, unsigned short local_port, char *remote_ip, unsigned short remote_port);
 
-/* ask for a mutex on the memory area starting 
-	at addr, of size bytes. The mode defines the
-	rights on the memory area */
+/* Ask for a mutex on the memory area starting 
+ * at addr, of size bytes. The mode defines the
+ * rights on the memory area */
 int lock_dsm(void *addr, char mode, uint64_t size);
 
-/* free a previously locked memory area */
+/* Free a previously locked memory area */
 int unlock_dsm();
 
-/* wait at a barrier */
+/* Wait for nb peers at a barrier */
 int wait_dsm(unsigned int nb);
 
-/* free the entire structure */
+/* Free the entire structure */
 int finalize_dsm();
 
 #endif
