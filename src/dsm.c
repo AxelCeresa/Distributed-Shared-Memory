@@ -478,6 +478,8 @@ int wait_dsm(unsigned int nb){
 		pthread_cond_wait(&barrier.wait_cond, &threads.mutex);
 	}
 
+	barrier.nb_waiting = 0;
+
 	pthread_mutex_unlock(&threads.mutex);
 
 	return 0;
