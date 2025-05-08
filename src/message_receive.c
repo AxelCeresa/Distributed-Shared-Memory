@@ -1,12 +1,8 @@
-#include "message_receive.h"
-#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
-#include <unistd.h>
-#include <stdbool.h>
 #include <sys/mman.h>
 #include "dsm_data.h"
+#include "message_receive.h"
 #include "message_send.h"
 #include "network.h"
 
@@ -29,20 +25,15 @@ static inline int addr_cmp(int fd) {
 }
 
 
-/* All these functions are only used in
- * the switch of thread_fn_message() */
-
- /* Must check all the threads.mutex !!! don't remove this comments
- unless the check is ENTIRELY done IN EACH FILE */
-
-/*******************************************************************************
+ /*******************************************************************************
 								NETWORK MESSAGES
 *******************************************************************************/
 
+
 int recv_initialisation(int fd, unsigned short *port, char *instruction){
 	int check;
-
 	unsigned short network_port;
+
 	check = full_read(fd, &network_port, sizeof(short));
 	if (check < 0) return check;
 	*port = ntohs(network_port);
@@ -54,17 +45,6 @@ int recv_initialisation(int fd, unsigned short *port, char *instruction){
 }
 
 
-/* check if the mutex must stay after the clock incrementation,
-if not, unlock and just return send_rep_connection(fd) */
-int recv_req_connection(int fd) {
-	dsm.clock++;
-	return send_rep_connection(fd);
-}
-
-// MUST CHECK HOW THE OWNERS ARE SENT
-// Must be modified accordingly, COCO DIDN'T READ THIS FN
-/*
-*/
 int recv_rep_connection(int fd) {
 	int check, filedesc;
 
@@ -79,17 +59,17 @@ int recv_rep_connection(int fd) {
 	page_infos.nb_pages += ((dsm.size % page_infos.PAGE_SIZE) > 0 ? 1 : 0);
 
 	page_infos.owners = malloc(sizeof(int) * page_infos.nb_pages);
-	if (page_infos.owners == NULL){
+	if (page_infos.owners == NULL)
 		return -1;
-	}
+
 	page_infos.clock = malloc(sizeof(int) * page_infos.nb_pages);
 	if(page_infos.clock == NULL) {
 		free(page_infos.owners);
 		return -1;
 	}
 
-	// Initialisation of owners and clock to prevent some issues
-	for (int i = 0; i < page_infos.nb_pages; i++){
+	// Initialisation of owners and clock
+	for (int i = 0; i < page_infos.nb_pages; i++) {
 		page_infos.owners[i] = -1;
 		page_infos.clock[i] = 0;
 	}
@@ -119,16 +99,14 @@ int recv_rep_connection(int fd) {
 
 	// Open the communication with the other sites
 	int i = 2;
-	while (i < dsm.nb_sites){
+	while (i < dsm.nb_sites) {
 		filedesc = init_communication_socket(dsm.addr_list[i].sin_addr.s_addr, dsm.addr_list[i].sin_port);
-		if(filedesc == -1){
+		if(filedesc == -1)
 			return -1;
-		}
 
 		// Send the listening port and the instruction
-		if (send_initialisation(filedesc, 'E') < 0){
+		if (send_initialisation(filedesc, 'E') < 0)
 			return -1;
-		}
 
 		dsm.fd_list[i] = filedesc;
 		i++;
@@ -139,9 +117,13 @@ int recv_rep_connection(int fd) {
 
 
 
+/* All the following functions are only used in
+ * the switch of thread_fn_message() */
+
 /*******************************************************************************
 								MUTEX MESSAGES
 *******************************************************************************/
+
 
 /* Checks if the memory areas overlap or not
  * returns 0 if intersection == empty_set
@@ -150,8 +132,6 @@ int recv_rep_connection(int fd) {
 static inline int mem_overlap(int mode, uint64_t area[2]) {
 	int left_bound_overlap, right_bound_overlap;
 	if(mode) {
-		/* get page on "area" and compare if intersection with 
-		   the id_page_begin and id_page_end from dsm_mutex */
 		int begin_page = area[0] / page_infos.PAGE_SIZE;
 		int end_page = area[1] / page_infos.PAGE_SIZE;
 
@@ -161,13 +141,10 @@ static inline int mem_overlap(int mode, uint64_t area[2]) {
 		return left_bound_overlap || right_bound_overlap;
 
 	} else {
-		/* must compare directly area with 
-		dsm_mutex.dsm_requested bounds */
 		left_bound_overlap = (area[0] >= dsm_mutex.dsm_requested[0]) && (area[0] <= dsm_mutex.dsm_requested[1]);
 		right_bound_overlap = (area[1] >= dsm_mutex.dsm_requested[0]) && (area[1] <= dsm_mutex.dsm_requested[1]);
 
 		return left_bound_overlap || right_bound_overlap;
-				
 	}
 }
 
@@ -193,13 +170,7 @@ int recv_req_mutex(int fd, uint64_t request_clock) {
 
 	switch(dsm_mutex.status) {
 		case NOT_REQUESTING:
-			dsm.clock++;
-			return send_rep_mutex(fd);
-
 		case WAITING:
-			dsm.clock++;
-			return send_rep_mutex(fd);
-
 		case ENDED:
 			dsm.clock++;
 			return send_rep_mutex(fd);
@@ -226,16 +197,14 @@ int recv_req_mutex(int fd, uint64_t request_clock) {
 				return send_rep_mutex(fd);
 			}
 	}
+	/* you're not supposed to reach this line */
 	return -1;
 }
 
 
-/* Called if a foreign site accepted our request of critical section
- * checks & update the counting variable of "request granted" */
+/* Received a request-granted message for mutual exclusion */
 int recv_rep_mutex(int fd) {
-
 	dsm_mutex.nb_answer--;
-
 	if(dsm_mutex.nb_answer == 0)
 		pthread_cond_signal(&(dsm_mutex.access_cond));
 
@@ -256,9 +225,9 @@ int recv_req_page(int fd) {
 	if(check < 0) return check;
 
 	// If I don't own the page (Message Invalidate received between the send and the receive)
-	if (page_infos.owners[id_page] != 0){
+	/* If I don't own the page, ignore the message */
+	if (page_infos.owners[id_page] != 0)
 		return 0;
-	}
 
 	dsm.clock++;
 	return send_rep_page(fd, id_page);
@@ -275,24 +244,23 @@ int recv_rep_page(int fd) {
 	check = full_read(fd, &clock_page, sizeof(int));
 	if (check < 0) return check;
 
-	// If invalidate received for this page and the previous owner has replied
-	// Ignore its answer
-	if (clock_page < page_infos.clock[id_page]){
-		char* buf = malloc(page_infos.PAGE_SIZE);
+	/* ignore the content of the page if a more recent invalidation
+	 * has been received */
+	if (clock_page < page_infos.clock[id_page]) {
+		char *buf = malloc(page_infos.PAGE_SIZE);
 		check = full_read(fd, buf, page_infos.PAGE_SIZE);
 		free(buf);
-		if (check < 0) return check;
-		return 0;
+		return check;
 	}
 	
 
-	void *addr = dsm.addr + (id_page * page_infos.PAGE_SIZE);
 	check = mprotect(addr, 20, PROT_READ | PROT_WRITE);
 	if(check == -1) {
 		perror("mprotect");
 		return check;
 	}
 
+	void *addr = dsm.addr + (id_page * page_infos.PAGE_SIZE);
 	check = full_read(fd, addr, page_infos.PAGE_SIZE);
 	page_infos.owners[id_page] = 0;
 	page_infos.requested_page = -1;
@@ -303,7 +271,7 @@ int recv_rep_page(int fd) {
 }
 
 
-/* Update (if needed) the owners list and the rights on the page */
+/* Update (if needed) the metadatas (owner & clock) of a page */
 int recv_invalidate(int fd) {
 	int check, id_page, invalidation_clock;
 
@@ -317,26 +285,24 @@ int recv_invalidate(int fd) {
 	 * this mecanism prevents errors due to the network not being causally ordered */
 	if(invalidation_clock > page_infos.clock[id_page]) {
 
-		// Update the clock and the owner of the page
 		page_infos.clock[id_page] = invalidation_clock;
-		for (int i = 1; i < dsm.nb_sites; i++){
-			if (dsm.fd_list[i] == fd){
+		for (int i = 1; i < dsm.nb_sites; i++) {
+			if (dsm.fd_list[i] == fd) {
 				page_infos.owners[id_page] = i;
 				break;
 			}
 		}
 
-		void* addr = dsm.addr + (id_page * page_infos.PAGE_SIZE);
+		void *addr = dsm.addr + (id_page * page_infos.PAGE_SIZE);
 		check = mprotect(addr, 20, PROT_NONE);
 		if(check == -1) {
 			perror("mprotect");
 			return check;
 		}
 
-		if (id_page == page_infos.requested_page){
+		if (id_page == page_infos.requested_page) {
 			dsm.clock++;
-			check = send_req_page(fd, id_page);
-			if (check < 0) return 0;
+			return send_req_page(fd, id_page);
 		}
 	}
 
@@ -344,26 +310,22 @@ int recv_invalidate(int fd) {
 }
 
 
-
 /*******************************************************************************
 								CONTROL MESSAGES
 *******************************************************************************/
 
-int recv_wait(int fd){
-	barrier.nb_waiting++;
-	if (barrier.nb_waiting == barrier.max_waiting){
-		pthread_cond_signal(&barrier.wait_cond);
-	}
 
+int recv_wait(int fd) {
+	barrier.nb_waiting++;
+	if (barrier.nb_waiting == barrier.max_waiting)
+		pthread_cond_signal(&barrier.wait_cond);
 	return 0;
 }
 
 
 int recv_end(int fd) {
 	barrier.nb_finalized++;
-	if (barrier.nb_finalized == dsm.nb_sites){
+	if (barrier.nb_finalized == dsm.nb_sites)
 		pthread_cond_signal(&barrier.finalize_cond);
-	}
-
 	return 0;
 }
