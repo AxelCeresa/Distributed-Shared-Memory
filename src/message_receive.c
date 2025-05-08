@@ -254,13 +254,14 @@ int recv_rep_page(int fd) {
 	}
 	
 
+	void *addr = dsm.addr + (id_page * page_infos.PAGE_SIZE);
 	check = mprotect(addr, 20, PROT_READ | PROT_WRITE);
 	if(check == -1) {
 		perror("mprotect");
 		return check;
 	}
 
-	void *addr = dsm.addr + (id_page * page_infos.PAGE_SIZE);
+
 	check = full_read(fd, addr, page_infos.PAGE_SIZE);
 	page_infos.owners[id_page] = 0;
 	page_infos.requested_page = -1;
