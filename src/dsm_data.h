@@ -32,7 +32,7 @@ extern struct _dsm {
 	 * internet address */
 	int fd_list[MAX_USER];					/* File descriptors of the sites in the system */
 	struct sockaddr_in addr_list[MAX_USER];	/* Ip address and listening ports of the sites in the system */
-	unsigned short listening_port;			/* Port where this site is listening for a connection */
+	unsigned short listening_port;			/* Local port used */
 
 	uint64_t clock;	  						/* Local Lamport clock*/
 } dsm;
@@ -46,7 +46,7 @@ extern struct _page_infos {
 	int *owners;				/* Gives the index of the owner's file descriptor for each page */
 	int *clock;					/* Clock holding last write-access date to each page */
 	pthread_cond_t page_cond;	/* Wait the sending of a foreign page */
-	int requested_page;			/* page that is requested by the handler of SIGSEGV */
+	int requested_page;			/* Page index requested by the handler of SIGSEGV */
 } page_infos;
 
 
@@ -59,14 +59,14 @@ extern struct _mutex {
 	uint64_t request_clock;				/* Snapshot of the clock at request time */
 
 	int size_wait_list;					/* Number of lock-request delayed */
-	int wait_list[MAX_USER];			/* List of delayed access requests (by index) */
+	int wait_list[MAX_USER];			/* List of delayed lock-requests (referencing index) */
 	int nb_answer;						/* Number of ACK needed to access the critical section */
 
-										/* Shortcut to compute pages intersection */
+	/* Shortcut to compute pages intersection */
 	unsigned int id_page_begin;			/* Index of the first page of the critical section */
 	unsigned int id_page_end;			/* Index of the last page of the critical section */
 
-	pthread_cond_t access_cond;			/* Wakeup use-thread when allowing access in CS */
+	pthread_cond_t access_cond;			/* Wakeup user-thread when allowing access in CS */
 } dsm_mutex;
 
 
@@ -78,13 +78,13 @@ extern struct _threads {
 } threads;
 
 
-/* Barriers of the wait_dsm and finalize management */
+/* Barriers and finalize management */
 extern struct _barrier {
-	unsigned int max_waiting;		/* Number of sites to wait for */
+	unsigned int max_waiting;		/* Number of sites we are waiting for */
 	unsigned int nb_waiting;		/* Actual number of sites that are waiting */
 	unsigned int nb_finalized;		/* Actual number of sites that have finished */
-	pthread_cond_t wait_cond;		/* Condition for the wait_dsm function */
-	pthread_cond_t finalize_cond;	/* Condition for the finalize function */	
+	pthread_cond_t wait_cond;		/* Condition waking-up wait_dsm() function */
+	pthread_cond_t finalize_cond;	/* Condition waking-up finalize() function */	
 } barrier;
 
 
