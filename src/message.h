@@ -10,23 +10,19 @@ typedef char msg_t;
  * tag-value */
 #define MAX_MSG_T PANIC
 
-/* CONNEXION messages */
-#define REQ_CONNECTION			0
-#define REP_CONNECTION			1
-
 /* MUTEX messages */
-#define REQ_MUTEX				2
-#define REP_MUTEX				3
+#define REQ_MUTEX				0
+#define REP_MUTEX				1
 
 /* PAGES messages */
-#define REQ_PAGE				4
-#define REP_PAGE				5
-#define INVALIDATE				6
+#define REQ_PAGE				2
+#define REP_PAGE				3
+#define INVALIDATE				4
 
 /* CONTROL messages */
-#define WAIT					7
-#define END						8
-#define PANIC					9
+#define WAIT					5
+#define END						6
+#define PANIC					7
 
 
 #endif

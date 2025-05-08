@@ -117,7 +117,6 @@ int recv_rep_connection(int fd) {
 		return -1;
 	}
 
-
 	// Open the communication with the other sites
 	int i = 2;
 	while (i < dsm.nb_sites){
@@ -134,15 +133,6 @@ int recv_rep_connection(int fd) {
 		dsm.fd_list[i] = filedesc;
 		i++;
 	}
-
-	// Update of the thread message
-	char buf = 'U';
-	if (write(threads.pipe_message[1], &buf, 1) < 1){
-		return -1;
-	}
-
-	// Wakeup the main thread
-	pthread_cond_signal(&(threads.init_cond));
 
 	return 0;
 }

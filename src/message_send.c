@@ -41,13 +41,6 @@ int send_initialisation(int fd, char instruction){
 }
 
 
-/* Connect to the specified site :
- * called only in connect_dsm() */
-int send_req_connection(int fd) {
-	return send_header(fd, REQ_CONNECTION);
-}
-
-
 /* TODO : check the validity of the sent data if an invalidation 
    is pending during the send, find a solution */
 /* Allow a new site in the network :
@@ -56,9 +49,6 @@ int send_rep_connection(int fd) {
 	int check;
 	uint16_t port;
 	uint32_t ip;
-
-	check = send_header(fd, REP_CONNECTION);
-	if(check < 0) return check;
 
 	check = full_write(fd, &(dsm.size), sizeof(uint64_t));
 	if (check < 0) return check;
@@ -79,22 +69,6 @@ int send_rep_connection(int fd) {
 
 	/* read(ack) : find another solution because we need to leave the function */
 	/* write(ack) : idem */
-
-	for (int i = 0; i < page_infos.nb_pages; i++){
-		if (page_infos.owners[i] == 0){
-			check = send_invalidate(fd, i);
-			if (check < 0) return check;
-		}
-	}
-
-	// End of the new connection, an other site can be accepted
-	sem_post(&threads.connection_sem);
-	threads.connection_in_progress = false;
-	check = 0;
-
-	if (dsm_mutex.status == ENDED){
-		pthread_cond_signal(&threads.connection_in_progress_cond);
-	}
 
 	return check;
 }
@@ -211,19 +185,10 @@ int send_end(int fd){
 
 int send_panic() {
 
-	/* If PANIC received and someone is trying to connect to this site,
-	 * just send an other PANIC to it 
-	 * Else send panic to every sites */
+	/* Send panic to every sites */
 
-	if (threads.received_panic == true){
-		if (threads.connection_in_progress == true){
-			send_header(dsm.fd_list[dsm.nb_sites-1], PANIC);
-		}
-	}
-	else{
-		for(int i = 1; i < dsm.nb_sites; i++) {
-			send_header(dsm.fd_list[i], PANIC);
-		}
+	for(int i = 1; i < dsm.nb_sites; i++) {
+		send_header(dsm.fd_list[i], PANIC);
 	}
 
 	return 0;

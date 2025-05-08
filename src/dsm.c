@@ -11,6 +11,7 @@
 #include <stdbool.h>
 #include "dsm.h"
 #include "dsm_data.h"
+#include "message_receive.h"
 #include "message_send.h"
 #include "network.h"
 #include "thread_fn.h"
@@ -126,67 +127,37 @@ static int initialisation(char *ip, unsigned short port) {
 		perror("pipe");
 		return -1;
 	}
-	check = pipe(threads.pipe_accept);
-	if(check == -1) {
-		perror("pipe");
-		goto error_initialisation1;
-	}
-
-	/* Initialization to facilitate the clean */
-	for (int i = 0; i < MAX_USER; i++){
-		dsm.fd_list[i] = -1;
-	}
 
 	/* Multiple Initializations */
-	dsm.clock = 0;
-	dsm.nb_sites = 1;
 	dsm_mutex.status = NOT_REQUESTING;
-	dsm.listening_port = port;
-	threads.received_panic = false;
-	threads.connection_in_progress = false;
+	dsm_mutex.size_wait_list = 0;
 	barrier.nb_waiting = 0;
 	barrier.nb_finalized = 0;
 
 	// Initialization of the threads' ressources
 	// They never return an error code
 	pthread_mutex_init(&threads.mutex, NULL);
-	pthread_cond_init(&threads.init_cond, NULL);
-	pthread_cond_init(&threads.connection_in_progress_cond, NULL);
 	pthread_cond_init(&dsm_mutex.access_cond, NULL);
 	pthread_cond_init(&page_infos.page_cond, NULL);
 	pthread_cond_init(&barrier.wait_cond, NULL);
 	pthread_cond_init(&barrier.finalize_cond, NULL);
 
-	check = sem_init(&threads.connection_sem, 0, 0);
-	if (check == -1) goto error_initialisation2;
 
-	// Creation of the threads
-	check = pthread_create(&threads.accept, NULL, thread_fn_accept, NULL);
-	if(check != 0) {
-		perror("pthread_create");
-		goto error_initialisation3;
-	}
 	check = pthread_create(&threads.message, NULL, thread_fn_message, NULL);
 	if(check != 0) {
 		perror("pthread_create");
-		goto error_initialisation3;
+		goto error_initialisation;
 	}
 
 	return 0;
 
-error_initialisation3:
-	sem_destroy(&threads.connection_sem);
-error_initialisation2:
+
+error_initialisation:
 	pthread_mutex_destroy(&threads.mutex);
-	pthread_cond_destroy(&threads.init_cond);
-	pthread_cond_destroy(&threads.connection_in_progress_cond);
 	pthread_cond_destroy(&dsm_mutex.access_cond);
 	pthread_cond_destroy(&page_infos.page_cond);
 	pthread_cond_destroy(&barrier.wait_cond);
 	pthread_cond_destroy(&barrier.finalize_cond);
-	close(threads.pipe_accept[0]);
-	close(threads.pipe_accept[1]);
-error_initialisation1:
 	close(threads.pipe_message[0]);
 	close(threads.pipe_message[1]);
 	return -1;
@@ -213,26 +184,18 @@ static void clean(bool panic) {
 	// Use of the pipes to make the threads end
 	char buf = 'E';
 	write(threads.pipe_message[1], &buf, 1);
-	write(threads.pipe_accept[1], &buf, 1);
-	sem_post(&threads.connection_sem); // In case the accept thread is blocked
 	pthread_join(threads.message, NULL);
-	pthread_join(threads.accept, NULL);
 
 	// free threads' ressources
 	pthread_mutex_destroy(&threads.mutex);
-	pthread_cond_destroy(&threads.init_cond);
-	pthread_cond_destroy(&threads.connection_in_progress_cond);
 	pthread_cond_destroy(&dsm_mutex.access_cond);
 	pthread_cond_destroy(&page_infos.page_cond);
 	pthread_cond_destroy(&barrier.wait_cond);
 	pthread_cond_destroy(&barrier.finalize_cond);
-	sem_destroy(&threads.connection_sem);
 
-	// close pipes
+	// close pipe
 	close(threads.pipe_message[0]);
 	close(threads.pipe_message[1]);
-	close(threads.pipe_accept[0]);
-	close(threads.pipe_accept[1]);
 
 	// free page_infos.owners and page_infos.clock
 	free(page_infos.owners);
@@ -268,9 +231,17 @@ void *init_dsm(char *ip, unsigned short port, size_t size){
 		perror("mmap");
 		return NULL;
 	}
+	
+	
+	/* Some initializations */
+	for (int i = 0; i < MAX_USER; i++){
+		dsm.fd_list[i] = -1;
+	}
 	dsm.size = size;
+	dsm.clock = 0;
+	dsm.nb_sites = 1;
+	dsm.listening_port = port;
 
-	dsm_mutex.size_wait_list = 0;
 
 	// Calculation of the number of pages
 	page_infos.nb_pages = dsm.size / page_infos.PAGE_SIZE;
@@ -290,14 +261,16 @@ void *init_dsm(char *ip, unsigned short port, size_t size){
 		page_infos.clock[i] = 0;
 	}
 
+	int fd_accept = init_accept_socket(dsm.listening_port);
+	if (fd_accept == -1){
+		return NULL;
+	}
+	dsm.fd_list[0] = fd_accept;
+
 	int check = initialisation(ip, port);
 	if(check == -1) {
 		goto error_init_dsm3;
 	}
-
-	// Unlock the accept thread and initiate the semaphore for later
-	sem_post(&threads.connection_sem);
-	sem_post(&threads.connection_sem);
 	
 	return dsm.addr;
 
@@ -320,59 +293,54 @@ void *connect_dsm(char *local_ip, unsigned short local_port, char *remote_ip, un
 	int check = inet_pton(AF_INET, remote_ip, &inaddr);
 	if(check != 1) return NULL;
 
-	if(initialisation(local_ip, local_port) == -1)
-		return NULL;
-
-	pthread_mutex_lock(&threads.mutex);
-
-	/* Initialization to facilitate the clean */
+	/* Some initializations */
+	for (int i = 0; i < MAX_USER; i++){
+		dsm.fd_list[i] = -1;
+	}
 	dsm.addr = NULL;
+	dsm.listening_port = local_port;
+	dsm.clock = 0;
 	page_infos.owners = NULL;
 	page_infos.clock = NULL;
+	
+
+	int fd_accept = init_accept_socket(dsm.listening_port);
+	if (fd_accept == -1){
+		return NULL;
+	}
+	dsm.fd_list[0] = fd_accept;
 
 	int fd = init_communication_socket(ntohl(inaddr.s_addr), remote_port);
 	if (fd == -1){
-		pthread_mutex_unlock(&threads.mutex);
+		goto error_connect_dsm;
+	}
+	dsm.fd_list[1] = fd;
+
+
+	// Send the listening port
+	dsm.clock++;
+	check = send_initialisation(fd, 'N');
+	if (check < 0) goto error_connect_dsm;
+
+	check = recv_rep_connection(fd);
+	if (check < 0) goto error_connect_dsm;
+
+	check = initialisation(local_ip, local_port);
+	if (check < 0){
 		clean(false);
 		return NULL;
 	}
-
-	dsm.fd_list[1] = fd;
-	dsm.nb_sites = 2;
-
-	// Update of the thread message
-	char buf = 'U';
-	if (write(threads.pipe_message[1], &buf, 1) < 1){
-		goto error_connect_dsm;
-	}
-
-	// Send the listening port
-	if (send_initialisation(fd, 'N') < 0){
-		goto error_connect_dsm;
-	}
-
-	dsm.clock++;
-	if(fd < 0 || send_req_connection(fd) < 0) {
-		goto error_connect_dsm;
-	}
-
-	/* Wait until the end of the initialization */
-	pthread_cond_wait(&threads.init_cond, &threads.mutex);
-	if(end == true) {
-		goto error_connect_dsm;
-	}
-
-	pthread_mutex_unlock(&threads.mutex);
-
-	// Unlock the accept thread and initiate the semaphore for later
-	sem_post(&threads.connection_sem);
-	sem_post(&threads.connection_sem);
 	
-	return dsm.addr; 
+	return dsm.addr;
+
 
 error_connect_dsm:
-	pthread_mutex_unlock(&threads.mutex);
-	clean(true);
+	for (int i = 0; i < MAX_USER; i++){
+		if (dsm.fd_list[i] != -1){
+			shutdown(dsm.fd_list[i], 2);
+			close(dsm.fd_list[i]);
+		}
+	}
 	return NULL;
 }
 
@@ -527,18 +495,6 @@ int finalize_dsm() {
 	// Send message end
 	pthread_mutex_lock(&threads.mutex);
 	dsm_mutex.status = ENDED;
-
-	// End of the thread accept
-	char buf = 'E';
-	if (write(threads.pipe_accept[1], &buf, 1) < 1){
-		pthread_mutex_unlock(&threads.mutex);
-		return -1;
-	}
-
-	while(threads.connection_in_progress == true){
-		pthread_cond_wait(&threads.connection_in_progress_cond, &threads.mutex);
-	}
-
 	barrier.nb_finalized++;
 	dsm.clock++;
 	for (int i = 1; i < dsm.nb_sites; i++){

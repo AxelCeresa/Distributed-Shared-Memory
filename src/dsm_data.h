@@ -73,16 +73,9 @@ extern struct _mutex {
 
 /* Threads & Execution management */
 extern struct _threads {
-	pthread_t accept;				/* Thread dedicated to the reception of new peers */
 	pthread_t message;				/* Thread dedicated to the reception of messages */
 	pthread_mutex_t mutex;			/* Multi-thread lock for global variables */
-	pthread_cond_t init_cond;		/* Condition for the connect_dsm function */
 	int pipe_message[2];			/* Pipe file descriptor for the message thread */
-	int pipe_accept[2];				/* Pipe file descriptor for the accept thread */
-	sem_t connection_sem;			/* Semaphore blocking the accept thread while initialisation is not completed*/
-	bool received_panic;			/* true if a PANIC has occured else false */
-	bool connection_in_progress;	/* true if a site arrived and is trying to connect to this site */
-	pthread_cond_t connection_in_progress_cond;
 } threads;
 
 
