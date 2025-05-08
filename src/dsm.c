@@ -1,6 +1,4 @@
 /* Library + handler & page management */
-#include <pthread.h>
-#include <semaphore.h>
 #include <signal.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -8,7 +6,6 @@
 #include <unistd.h>
 #include <stdlib.h>
 #include <stdio.h>
-#include <stdbool.h>
 #include "dsm.h"
 #include "dsm_data.h"
 #include "message_receive.h"
@@ -16,7 +13,9 @@
 #include "network.h"
 #include "thread_fn.h"
 
+
 static void clean(bool panic);
+
 
 /*******************************************************************************
 								Global Structures
@@ -30,35 +29,31 @@ struct _barrier barrier;
 
 bool end = false;
 
+
 /*******************************************************************************
 							SIGSEGV & SIGINT Handlers
 *******************************************************************************/
 
 
-// Verifier l'interaction avec les lock - unlock
-
-/* This handler is used to ask*/
-/* REGARDER AVEC LES SEND PAGE ET LES LOCK DE DSM POUR SAVOIR QUI FAIT QUOI */
+/* */
 static void handler_sigsegv(int sig, siginfo_t *si, void *unused){
 	void *addr = si->si_addr;
 
 	/* This checks if the SIGSEGV is from the DSM or if an error has occurred */
-	void* addr_begin = dsm.addr;   			// dsm.addr + dsm_mutex.dsm_requested[0];
-	void* addr_end = dsm.addr + dsm.size;  	// dsm.addr + dsm_mutex.dsm_requested[1];
+	void *addr_begin = dsm.addr;
+	void *addr_end = dsm.addr + dsm.size;
 	if((addr < addr_begin) || (addr > addr_end) || (end == true)) {
 
-		if (end == true){
+		if(end == true)
 			clean(true);
-		}
 
-		// Throw a new SIGSEGV
+		/* Throw a new SIGSEGV */ 
 		struct sigaction sa;
 		sa.sa_flags = 0;
 		sigemptyset(&sa.sa_mask);
 		sa.sa_handler = SIG_DFL;
-		if (sigaction(SIGSEGV, &sa, NULL) == -1){
+		if (sigaction(SIGSEGV, &sa, NULL) == -1)
 			exit(1);
-		}
 
 		return;
 	}
@@ -68,9 +63,10 @@ static void handler_sigsegv(int sig, siginfo_t *si, void *unused){
 	pthread_mutex_lock(&threads.mutex);
 
 	if (page_infos.owners[id_page] == 0 || page_infos.owners[id_page] == -1){
+		page_infos.owners[id_page] = 0;
+
 		void *addr = dsm.addr + (id_page * page_infos.PAGE_SIZE);
 		int check = mprotect(addr, 20, PROT_READ | PROT_WRITE);
-		page_infos.owners[id_page] = 0;
 		pthread_mutex_unlock(&threads.mutex);
 		if(check == -1) {
 			end = true;
@@ -80,7 +76,7 @@ static void handler_sigsegv(int sig, siginfo_t *si, void *unused){
 	}
 
 	dsm.clock++;
-	if(send_req_page(dsm.fd_list[page_infos.owners[id_page]], id_page) < 0){
+	if(send_req_page(dsm.fd_list[page_infos.owners[id_page]], id_page) < 0) {
 		end = true;
 		return;
 	}
@@ -98,6 +94,7 @@ static void handler_sigsegv(int sig, siginfo_t *si, void *unused){
 						Structures initialization & cleanup
 *******************************************************************************/
 
+
 static int initialisation(char *ip, unsigned short port) {
 	int check;
 	struct in_addr inaddr;
@@ -106,7 +103,6 @@ static int initialisation(char *ip, unsigned short port) {
 	check = inet_pton(AF_INET, ip, &inaddr);
 	if(check != 1) return -1;
 
-	// Initialization of the informations of this site
 	dsm.addr_list[0].sin_family = AF_INET;
 	dsm.addr_list[0].sin_port = port;
 	dsm.addr_list[0].sin_addr.s_addr = ntohl(inaddr.s_addr);
@@ -128,7 +124,6 @@ static int initialisation(char *ip, unsigned short port) {
 		return -1;
 	}
 
-	/* Multiple Initializations */
 	dsm_mutex.status = NOT_REQUESTING;
 	dsm_mutex.size_wait_list = 0;
 	barrier.nb_waiting = 0;
@@ -164,8 +159,6 @@ error_initialisation:
 }
 
 
-// gérer si des ressources n'ont pas encore été ouvertes
-// gérer la cas de panic == false (peut-être envoi de end)
 static void clean(bool panic) {
 	int i;
 
@@ -207,7 +200,7 @@ static void clean(bool panic) {
 
 	// close sockets and filedescriptors
 	for(i = 0; i < dsm.nb_sites; i++) {
-		if (dsm.fd_list[i] != -1){
+		if (dsm.fd_list[i] != -1) {
 			shutdown(dsm.fd_list[i], SHUT_RDWR);
 			close(dsm.fd_list[i]);
 		}
@@ -221,22 +214,20 @@ static void clean(bool panic) {
 *******************************************************************************/
 
 
-// Voir page qui n'appartient à personne -> COCO : on doit mettre à -1
 void *init_dsm(char *ip, unsigned short port, size_t size){
 	page_infos.PAGE_SIZE = getpagesize();
 
 	// dsm initialisation
 	dsm.addr = mmap(0, size, PROT_NONE, MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
-	if (dsm.addr == MAP_FAILED){
+	if (dsm.addr == MAP_FAILED) {
 		perror("mmap");
 		return NULL;
 	}
 	
-	
-	/* Some initializations */
-	for (int i = 0; i < MAX_USER; i++){
+
+	for (int i = 0; i < MAX_USER; i++)
 		dsm.fd_list[i] = -1;
-	}
+
 	dsm.size = size;
 	dsm.clock = 0;
 	dsm.nb_sites = 1;
@@ -249,29 +240,26 @@ void *init_dsm(char *ip, unsigned short port, size_t size){
 	page_infos.owners = (int*) malloc(sizeof(int)*page_infos.nb_pages);
 	page_infos.clock = (int*) malloc(sizeof(int)*page_infos.nb_pages);
 
-	if (page_infos.owners == NULL){
+	if (page_infos.owners == NULL)
 		goto error_init_dsm1;
-	}
-	if (page_infos.clock == NULL){
+	if (page_infos.clock == NULL)
 		goto error_init_dsm2;
-	}
 
-	for (int i = 0; i < page_infos.nb_pages; i++){
+	for (int i = 0; i < page_infos.nb_pages; i++) {
 		page_infos.owners[i] = -1;
 		page_infos.clock[i] = 0;
 	}
 
 	/* Creation of the Server Socket */
 	int fd_accept = init_accept_socket(dsm.listening_port);
-	if (fd_accept == -1){
+	if (fd_accept == -1)
 		return NULL;
-	}
+
 	dsm.fd_list[0] = fd_accept;
 
 	int check = initialisation(ip, port);
-	if(check == -1) {
+	if(check == -1)
 		goto error_init_dsm3;
-	}
 	
 	return dsm.addr;
 
@@ -285,8 +273,8 @@ error_init_dsm1:
 }
 
 
-// Voir adresse IP
-void *connect_dsm(char *local_ip, unsigned short local_port, char *remote_ip, unsigned short remote_port){
+/* AAAAAAAAAAAAAAAAAA */
+void *connect_dsm(char *local_ip, unsigned short local_port, char *remote_ip, unsigned short remote_port) {
 	struct in_addr inaddr;
 	page_infos.PAGE_SIZE = getpagesize();
 
@@ -295,9 +283,9 @@ void *connect_dsm(char *local_ip, unsigned short local_port, char *remote_ip, un
 	if(check != 1) return NULL;
 
 	/* Some initializations */
-	for (int i = 0; i < MAX_USER; i++){
+	for (int i = 0; i < MAX_USER; i++)
 		dsm.fd_list[i] = -1;
-	}
+
 	dsm.addr = NULL;
 	dsm.listening_port = local_port;
 	dsm.clock = 0;
@@ -306,15 +294,15 @@ void *connect_dsm(char *local_ip, unsigned short local_port, char *remote_ip, un
 	
 	/* Creation of the Server Socket */
 	int fd_accept = init_accept_socket(dsm.listening_port);
-	if (fd_accept == -1){
+	if (fd_accept == -1)
 		return NULL;
-	}
+
 	dsm.fd_list[0] = fd_accept;
 
 	int fd = init_communication_socket(ntohl(inaddr.s_addr), remote_port);
-	if (fd == -1){
+	if (fd == -1)
 		goto error_connect_dsm;
-	}
+	
 	dsm.fd_list[1] = fd;
 
 
@@ -327,7 +315,7 @@ void *connect_dsm(char *local_ip, unsigned short local_port, char *remote_ip, un
 	if (check < 0) goto error_connect_dsm;
 
 	check = initialisation(local_ip, local_port);
-	if (check < 0){
+	if (check < 0) {
 		clean(false);
 		return NULL;
 	}
@@ -336,8 +324,8 @@ void *connect_dsm(char *local_ip, unsigned short local_port, char *remote_ip, un
 
 
 error_connect_dsm:
-	for (int i = 0; i < MAX_USER; i++){
-		if (dsm.fd_list[i] != -1){
+	for (int i = 0; i < MAX_USER; i++) {
+		if (dsm.fd_list[i] != -1) {
 			shutdown(dsm.fd_list[i], 2);
 			close(dsm.fd_list[i]);
 		}
@@ -346,16 +334,19 @@ error_connect_dsm:
 }
 
 
-// A faire : gestion appel lock_dsm sans initialisation préalable
+/* User-call requesting a lock on a given memory area
+ * the call to the function can block the thread until
+ * the request has been validated by the DSM */
 int lock_dsm(void *addr, char mode, uint64_t size) {
 	int check;
 	uint64_t offset = addr - dsm.addr;
 
-	/* Error handling : may changes in the future */
-	if(end == true) {
+	/* check if an error has occured */
+	if (end == true) {
 		clean(true);
 		exit(1);
 	}
+
 	/* If the requested address is out of bounds, returns -1 as an error
 	 * The user holds the full responsability of handling the error */
 	if((addr < dsm.addr) || ((addr+size) > (dsm.addr + dsm.size)))
@@ -372,13 +363,7 @@ int lock_dsm(void *addr, char mode, uint64_t size) {
 	dsm_mutex.id_page_begin = offset / page_infos.PAGE_SIZE;
 	dsm_mutex.id_page_end =  (offset + size ) / page_infos.PAGE_SIZE;
 
-	// if alone
-	if(dsm_mutex.nb_answer == 0){
-		dsm_mutex.status = IN_CS;
-		pthread_mutex_unlock(&threads.mutex);
-		return 0;
-	}
-
+	
 	dsm.clock++;
 	for(int i = 1; i < dsm.nb_sites; i++) {
 		check = send_req_mutex(dsm.fd_list[i]);
@@ -399,33 +384,34 @@ int lock_dsm(void *addr, char mode, uint64_t size) {
 		}
 	}
 
-	/* -> quitter l'attente user pour la section critique (reveil) */
 	dsm_mutex.status = IN_CS;
 	pthread_mutex_unlock(&threads.mutex);
 	return 0;
 }
 
 
-// A faire : gestion appel unlock_dsm sans initialisation ou lock_dsm préalable
+/* User-call freeing the previously locked memory area */
 int unlock_dsm() {
 	if(dsm_mutex.status != IN_CS) return -1;
 	int check;
 
-	// check if end
-	if(end == true) {
+	/* check if an error has occured */
+	if (end == true) {
 		clean(true);
 		exit(1);
 	}
 
 	pthread_mutex_lock(&threads.mutex);
 
-	if (dsm_mutex.access_mode == MODE_WRITE){
-		for (int i = dsm_mutex.id_page_begin; i <= dsm_mutex.id_page_end; i++){
+	/* If the page has been modified, send an invalidation
+	 * to all the sites in the DSM*/
+	if (dsm_mutex.access_mode == MODE_WRITE) {
+		for (int i = dsm_mutex.id_page_begin; i <= dsm_mutex.id_page_end; i++) {
 			dsm.clock++;
 			page_infos.clock[i]++;
-			for (int j = 1; j < dsm.nb_sites; j++){
+			for (int j = 1; j < dsm.nb_sites; j++) {
 				check = send_invalidate(dsm.fd_list[j], i);
-				if (check < 0){
+				if (check < 0) {
 					clean(true);
 					exit(1);
 				}
@@ -434,30 +420,34 @@ int unlock_dsm() {
 	}
 
 
+	/* Granting the lock request of
+	 * everyone in the wait_list */
 	dsm_mutex.status = NOT_REQUESTING;
 	dsm.clock++;
-	for (int i = 0; i < dsm_mutex.size_wait_list; i++){
+	for (int i = 0; i < dsm_mutex.size_wait_list; i++) {
 		check = send_rep_mutex(dsm_mutex.wait_list[i]);
 		if(check < 0) return check;
 	}
 	dsm_mutex.size_wait_list = 0;
+	
 	pthread_mutex_unlock(&threads.mutex);
 	return 0;
 }
 
 
+/* Synchronization feature allowing the current site
+ * to wait for 'nb'-1 peers reaching the call to wait_dsm() */
 int wait_dsm(unsigned int nb){
 	int check;
 
-	// check if an error has occured
-	if(end == true ) {
+	/* check if an error has occured */
+	if (end == true) {
 		clean(true);
 		exit(1);
 	}
 
-	if (nb == 0){
+	if (nb == 0)
 		return -1;
-	}
 	
 	pthread_mutex_lock(&threads.mutex);
 
@@ -474,48 +464,57 @@ int wait_dsm(unsigned int nb){
 	}
 
 	/* Wait until every sites are waiting */
-	while(barrier.nb_waiting != barrier.max_waiting){
+	while(barrier.nb_waiting != barrier.max_waiting) {
 		pthread_cond_wait(&barrier.wait_cond, &threads.mutex);
+		/* check if an error has occured */
+		if (end == true) {
+			clean(true);
+			exit(1);
+		}
 	}
-
 	barrier.nb_waiting = 0;
 
 	pthread_mutex_unlock(&threads.mutex);
-
 	return 0;
 }
 
 
+/* Implementation of the library-function 
+ * finalize_dsm freeing all the allocated
+ * memory and structures */
 int finalize_dsm() {
 	int check;
 
-	// check if an error has occured
+	/* check if an error has occured */
 	if(end == true) {
 		clean(true);
 		exit(1);
 	}
 
-	// Send message end
+	/* Forward the end message in the DSM */
 	pthread_mutex_lock(&threads.mutex);
 	dsm_mutex.status = ENDED;
 	barrier.nb_finalized++;
 	dsm.clock++;
-	for (int i = 1; i < dsm.nb_sites; i++){
+	for (int i = 1; i < dsm.nb_sites; i++) {
 		check = send_end(dsm.fd_list[i]);
-		if (check < 0){
+		if (check < 0) {
 			pthread_mutex_unlock(&threads.mutex);
 			return check;
 		}
 	}
 
 	/* Wait until every sites' end */
-	while(barrier.nb_finalized != dsm.nb_sites){
+	while(barrier.nb_finalized != dsm.nb_sites) {
 		pthread_cond_wait(&barrier.finalize_cond, &threads.mutex);
+		if(end == true) {
+			clean(true);
+			exit(1);
+		}
 	}
 
 	pthread_mutex_unlock(&threads.mutex);
 
-	// No panic
 	clean(false);
 	return 0;
 }
