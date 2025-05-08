@@ -1,11 +1,10 @@
-#include "message_send.h"
-#include <pthread.h>
-#include <stdbool.h>
 #include "dsm_data.h"
 #include "message.h"
+#include "message_send.h"
 #include "network.h"
 
-/* Send the message TAG and the clock
+
+/* Send the message's tag and the clock
  * header used in most of the following functions */
 static inline int send_header(int fd, msg_t msg) {
 	int check;
@@ -24,10 +23,11 @@ static inline int send_header(int fd, msg_t msg) {
 								NETWORK MESSAGES
 *******************************************************************************/
 
+
 /* Once the TCP connection is done, send the listening port
- * and 'N' if the site is new in the system -> called in connect_dsm
- * or 'E' if the site is already existing in the system -> called in recv_rep_connection */
-int send_initialisation(int fd, char instruction){
+ * and 'N' if the site is new in the system (called in connect_dsm)
+ * or 'E' if the site already exists in the system (called in recv_rep_connection) */
+int send_initialisation(int fd, char instruction) {
 	int check;
 
 	unsigned short network_port = htons(dsm.listening_port);
@@ -41,8 +41,6 @@ int send_initialisation(int fd, char instruction){
 }
 
 
-/* TODO : check the validity of the sent data if an invalidation 
-   is pending during the send, find a solution */
 /* Allow a new site in the network :
  * called only in recv_req_connection() */
 int send_rep_connection(int fd) {
@@ -67,12 +65,8 @@ int send_rep_connection(int fd) {
 		if (check < 0) return check;
 	}
 
-	/* read(ack) : find another solution because we need to leave the function */
-	/* write(ack) : idem */
-
 	return check;
 }
-
 
 
 /*******************************************************************************
@@ -81,7 +75,7 @@ int send_rep_connection(int fd) {
 
 
 /* Send a mutex request :
- * called only in lock_dsm() and thread_fn_accept() */
+ * called only in lock_dsm() or accept_new_site() */
 int send_req_mutex(int fd) {
 	int check;
 	msg_t msg = REQ_MUTEX;
@@ -115,7 +109,7 @@ int send_rep_mutex(int fd) {
 
 
 /* Send a page request if the page is not accessible
- * called only in handler_sigsegv() */
+ * called only in handler_sigsegv() or recv_invalidate() */
 int send_req_page(int fd, int id_page) {
 	int check;
 
@@ -129,7 +123,7 @@ int send_req_page(int fd, int id_page) {
 }
 
 
-/* Send the content of a page :
+/* Send the content & clock of a page :
  * Called only in recv_req_page() */
 int send_rep_page(int fd, int id_page) {
 	int check;
@@ -152,7 +146,7 @@ int send_rep_page(int fd, int id_page) {
 
 
 /* Send the invalidation of a page to the site represented by fd
- * called only in unlock_dsm() */
+ * called only in unlock_dsm() and accept_new_site() */
 int send_invalidate(int fd, int id_page) {
 	int check;
 
@@ -168,28 +162,26 @@ int send_invalidate(int fd, int id_page) {
 	return 0;
 }
 
+
 /*******************************************************************************
 								CONTROL MESSAGES
 *******************************************************************************/
-/* we need to check these ones, protocol & implementation */
 
+
+/* Send the wait message to fd */
 int send_wait(int fd){
 	return send_header(fd,WAIT);
 }
 
 
+/* Inform fd that the local site has finished */
 int send_end(int fd){
 	return send_header(fd, END);
 }
 
-
+/* Spread PANIC in the DSM (broadcast crash)*/
 int send_panic() {
-
-	/* Send panic to every sites */
-
-	for(int i = 1; i < dsm.nb_sites; i++) {
+	for(int i = 1; i < dsm.nb_sites; i++)
 		send_header(dsm.fd_list[i], PANIC);
-	}
-
 	return 0;
 }

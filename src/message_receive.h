@@ -4,6 +4,7 @@
 
 #include <stdint.h>
 
+
 /* CONNEXION messages */
 int recv_initialisation(int fd, unsigned short *port, char *instruction);
 int recv_rep_connection(int fd);
