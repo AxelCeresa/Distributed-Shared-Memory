@@ -4,7 +4,6 @@
 
 #include <arpa/inet.h>
 #include <pthread.h>
-#include <semaphore.h>
 
 
 #define MAX_USER		15

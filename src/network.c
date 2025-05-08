@@ -1,11 +1,12 @@
 #include <arpa/inet.h>
+#include <netinet/tcp.h>
 #include <stdio.h>
 #include <unistd.h>
 #include "network.h"
-#include <netinet/tcp.h>
 
 
-
+/* Safe-read function waiting for exactly 'count'
+ * bytes read before returning */
 size_t full_read(int fd, void *buf, size_t count) {
 	size_t n, temp;
 
@@ -20,7 +21,8 @@ size_t full_read(int fd, void *buf, size_t count) {
 }
 
 
-
+/* Safe-write function waiting for exactly 'count'
+ * bytes written before returning */
 size_t full_write(int fd, void *buf, size_t count) {
 	size_t n, temp;
 
@@ -33,7 +35,6 @@ size_t full_write(int fd, void *buf, size_t count) {
 	}
 	return n;
 }
-
 
 
 int init_accept_socket(int port) {
@@ -64,6 +65,7 @@ int init_accept_socket(int port) {
 	return fd;
 }
 
+
 int init_communication_socket(u_long ip_addr, u_short port) {
 	int fd;
 	struct sockaddr_in sa_serveur = {
@@ -77,23 +79,25 @@ int init_communication_socket(u_long ip_addr, u_short port) {
 		return -1;
 	}
 
-	// Try multiple times in case the server isn't ready yet
+	/* Multiple attempts to connect to the server if it
+	 * isn't fully initialized yet */
 	int attempts = 5;
 	while (attempts > 0) {
 		if (connect(fd, (struct sockaddr*) &sa_serveur, sizeof(sa_serveur)) == 0) {
-			break; // connected !
+			break;
 		}
 		attempts--;
-		sleep(1); // wait a little
+		sleep(1);
 	}
 
-	// Error
+	/* Can't connect to the server */
 	if(attempts == 0) {
 		close(fd);
 		perror("connect");
 		return -1;
 	}
 
+	/* Nagle effect prevention */
 	int flag = 1;
 	setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, (char *) &flag, sizeof(int));
 
