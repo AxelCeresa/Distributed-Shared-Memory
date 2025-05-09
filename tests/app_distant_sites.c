@@ -168,7 +168,7 @@ int main(int argc, char **argv){
         }
 
         // multi-threaded calculation
-        threadsCalcul(matrix, mat_res, size, 1);
+        threadsCalcul(matrix, mat_res, size, 8);
 
         // Comparison between the two matrix
         if (!verifyMatrix(matrix+matrix_size, mat_res, size)) {
