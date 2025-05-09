@@ -10,7 +10,7 @@
 /* Compares an internet address with our address,
  * returns 1 if we are priority, 0 otherwise */
 static inline int addr_cmp(int fd) {
-	struct sockaddr_in *other;
+	struct sockaddr_in *other = NULL;
 
 	/* get the sockaddr corresponding to the file descriptor */
 	for(int i = 1; i < dsm.nb_sites; i++) {
