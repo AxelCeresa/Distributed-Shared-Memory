@@ -53,8 +53,8 @@ int main(int argc, char **argv){
     // Initialize the matrix with randomly chosen integers between 0 and 10
     srand(time(NULL));
     initializeMatrix(matrix, size);
-    //printf("Initial Matrix :\n");
-    //printMatrix(matrix, size);
+    printf("Initial Matrix :\n");
+    printMatrix(matrix, size);
 
     check = unlock_dsm();
     if (check < 0){
@@ -127,8 +127,8 @@ int main(int argc, char **argv){
 
     // Display of the result matrix (to avoid if the matrix is big)
 
-    //printf("\nSquared matrix :\n");
-    //printMatrix(matrix+matrix_size, size);
+    printf("\nSquared matrix :\n");
+    printMatrix(matrix+matrix_size, size);
 
     check = unlock_dsm();
     if (check < 0){

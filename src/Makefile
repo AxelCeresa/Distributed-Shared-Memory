@@ -1,4 +1,4 @@
-DEBUG=yes
+DEBUG=no
 
 ifeq ($(DEBUG),yes)
 	FLAGS = -Wall -g -O0 -pthread
