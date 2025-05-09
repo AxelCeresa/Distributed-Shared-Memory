@@ -29,7 +29,8 @@ static inline int addr_cmp(int fd) {
 								NETWORK MESSAGES
 *******************************************************************************/
 
-
+/* Synchronous call used after the accept_new_site() call on the listening port 
+ * handle the connexion of a new site in the DSM */
 int recv_initialisation(int fd, unsigned short *port, char *instruction){
 	int check;
 	unsigned short network_port;
@@ -45,6 +46,8 @@ int recv_initialisation(int fd, unsigned short *port, char *instruction){
 }
 
 
+/* When connecting to a DSM, get the metadatas of the DSM
+ * from the site we are connecting to */
 int recv_rep_connection(int fd) {
 	int check, filedesc;
 

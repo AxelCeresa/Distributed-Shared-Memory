@@ -35,7 +35,9 @@ bool end = false;
 *******************************************************************************/
 
 
-/* */
+/* Routine called by the SIGSEGV signal
+ * it allows the thread user to check the validity of a page
+ * and ask for its content on the network on first-access */
 static void handler_sigsegv(int sig, siginfo_t *si, void *unused){
 	void *addr = si->si_addr;
 
@@ -62,6 +64,8 @@ static void handler_sigsegv(int sig, siginfo_t *si, void *unused){
 	
 	pthread_mutex_lock(&threads.mutex);
 
+	/* checks if the page is currently owned by someone else; if not, we can
+	 * access directly to the content of the page */
 	if (page_infos.owners[id_page] == 0 || page_infos.owners[id_page] == -1){
 		page_infos.owners[id_page] = 0;
 
@@ -95,6 +99,8 @@ static void handler_sigsegv(int sig, siginfo_t *si, void *unused){
 *******************************************************************************/
 
 
+/* Function called by every site to initialize the
+ * local structures and the 'mailbox' thread */
 static int initialisation(char *ip, unsigned short port) {
 	int check;
 	struct in_addr inaddr;
@@ -214,6 +220,8 @@ static void clean(bool panic) {
 *******************************************************************************/
 
 
+/* User-call initializing a brand new DSM, must be called 
+ * only once per instance of shared memory */
 void *init_dsm(char *ip, unsigned short port, size_t size){
 	page_infos.PAGE_SIZE = getpagesize();
 
@@ -273,7 +281,9 @@ error_init_dsm1:
 }
 
 
-/* AAAAAAAAAAAAAAAAAA */
+/* User-call requesting a connexion to a DSM
+ * represented by the site whom address is passed in parameters.
+ * The DSM must have been initialized prior to this call */
 void *connect_dsm(char *local_ip, unsigned short local_port, char *remote_ip, unsigned short remote_port) {
 	struct in_addr inaddr;
 	page_infos.PAGE_SIZE = getpagesize();
@@ -409,6 +419,7 @@ int unlock_dsm() {
 		for (int i = dsm_mutex.id_page_begin; i <= dsm_mutex.id_page_end; i++) {
 			dsm.clock++;
 			page_infos.clock[i]++;
+			page_infos.owners[i] = 0;
 			for (int j = 1; j < dsm.nb_sites; j++) {
 				check = send_invalidate(dsm.fd_list[j], i);
 				if (check < 0) {
