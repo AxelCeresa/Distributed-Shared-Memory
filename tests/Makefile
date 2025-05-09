@@ -10,7 +10,7 @@ else
 endif
 
 
-all: app_thread app_local_sites calc_local_sites
+all: app_thread app_local_sites calc_local_sites app_network_sites
 
 app_thread : app_thread.o utils.o src
 	gcc $(FLAGS) -o $@ app_thread.o $(obj)
@@ -20,6 +20,9 @@ app_local_sites : app_local_sites.o utils.o src
 
 calc_local_sites : calc_local_sites.o utils.o src
 	gcc $(FLAGS) -o $@ calc_local_sites.o $(obj)
+
+app_network_sites : app_network_sites.o utils.o src
+	gcc $(FLAGS) -o $@ app_network_sites.o $(obj)
 
 utils.o: utils.c utils.h
 	gcc -o $@ -c $< $(FLAGS)
@@ -32,6 +35,7 @@ src:
 
 clean:
 	@cd $(SRC) && $(MAKE) clean
+	@if [ -e app_network_sites ]; then rm app_network_sites; rm app_network_sites.o; fi;
 	@if [ -e app_local_sites ]; then rm app_local_sites; rm app_local_sites.o; fi;
 	@if [ -e calc_local_sites ]; then rm calc_local_sites; rm calc_local_sites.o; fi;
 	@if [ -e app_thread ]; then rm app_thread; rm app_thread.o; fi;

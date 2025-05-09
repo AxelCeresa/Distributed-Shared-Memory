@@ -7,7 +7,7 @@
 #include <stdbool.h>
 
 
-#define MAX_USER		15
+#define MAX_USER		30
 
 /* Access Modes */
 #define MODE_READ		0

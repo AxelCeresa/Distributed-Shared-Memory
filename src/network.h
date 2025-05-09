@@ -1,9 +1,9 @@
 #ifndef __NETWORK_H__
 #define __NETWORK_H__
 
-#include <sys/types.h>
+#include "dsm_data.h"
 
-#define MAX_WAITING 10
+#define MAX_WAITING MAX_USER
 
 size_t full_read(int fd, void *buf, size_t count);
 size_t full_write(int fd, void *buf, size_t count);
