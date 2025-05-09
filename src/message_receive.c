@@ -258,7 +258,7 @@ int recv_rep_page(int fd) {
 	
 
 	void *addr = dsm.addr + (id_page * page_infos.PAGE_SIZE);
-	check = mprotect(addr, 20, PROT_READ | PROT_WRITE);
+	check = mprotect(addr, page_infos.PAGE_SIZE, PROT_READ | PROT_WRITE);
 	if(check == -1) {
 		perror("mprotect");
 		return check;
@@ -298,7 +298,7 @@ int recv_invalidate(int fd) {
 		}
 
 		void *addr = dsm.addr + (id_page * page_infos.PAGE_SIZE);
-		check = mprotect(addr, 20, PROT_NONE);
+		check = mprotect(addr, page_infos.PAGE_SIZE, PROT_NONE);
 		if(check == -1) {
 			perror("mprotect");
 			return check;

@@ -70,7 +70,7 @@ static void handler_sigsegv(int sig, siginfo_t *si, void *unused){
 		page_infos.owners[id_page] = 0;
 
 		void *addr = dsm.addr + (id_page * page_infos.PAGE_SIZE);
-		int check = mprotect(addr, 20, PROT_READ | PROT_WRITE);
+		int check = mprotect(addr, page_infos.PAGE_SIZE, PROT_READ | PROT_WRITE);
 		pthread_mutex_unlock(&threads.mutex);
 		if(check == -1) {
 			end = true;
