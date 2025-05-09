@@ -47,8 +47,8 @@ int main(int argc, char **argv){
         // Initialize the matrix with randomly chosen integers between 0 and 10
         srand(time(NULL));
         initializeMatrix(matrix, size);
-        //printf("Initial Matrix :\n");
-        //printMatrix(matrix, size);
+        printf("Initial Matrix :\n");
+        printMatrix(matrix, size);
 
         check = unlock_dsm();
         if (check < 0){
@@ -56,12 +56,9 @@ int main(int argc, char **argv){
             return 1;
         }
     }
-
-    // Waiting for the end of the initialization of the matrix
-    wait_dsm(nb_sites);
-
-    // Connection to the DSM
-    if (id != 0){
+    else{
+        // Connection to the DSM
+        sleep(5);
         matrix = connect_dsm(local_ip, local_port, remote_ip, remote_port);
         if (matrix == NULL){
             printf("Error connect_dsm\n");
@@ -85,6 +82,7 @@ int main(int argc, char **argv){
 
     // Waiting for the connection of every sites
     wait_dsm(nb_sites);
+    printf("The calculation begins\n");
 
     struct timeval start, end;
     gettimeofday(&start, NULL);
@@ -184,8 +182,8 @@ int main(int argc, char **argv){
 
     // Display of the result matrix (to avoid if the matrix is big)
 
-    //printf("\nSquared matrix :\n");
-    //printMatrix(matrix+matrix_size, size);
+    printf("\nSquared matrix :\n");
+    printMatrix(matrix+matrix_size, size);
 
     check = unlock_dsm();
     if (check < 0){
