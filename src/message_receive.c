@@ -227,8 +227,8 @@ int recv_req_page(int fd) {
 	check = full_read(fd, &id_page, sizeof(int));
 	if(check < 0) return check;
 
-	// If I don't own the page (Message Invalidate received between the send and the receive)
-	/* If I don't own the page, ignore the message */
+	/* If I don't own the page (Message Invalidate received between the send and the receive)
+	 * Ignore the message */
 	if (page_infos.owners[id_page] != 0)
 		return 0;
 
