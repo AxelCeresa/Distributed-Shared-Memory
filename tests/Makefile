@@ -15,7 +15,7 @@ all: app_thread app_local_sites calc_local_sites app_distant_sites
 app_thread : app_thread.o utils.o src
 	gcc $(FLAGS) -o $@ app_thread.o $(obj)
 
-app_local_sites : app_local_sites.o utils.o src
+app_local_sites : app_local_sites.o calc_local_sites utils.o src
 	gcc $(FLAGS) -o $@ app_local_sites.o $(obj)
 
 calc_local_sites : calc_local_sites.o utils.o src

@@ -44,9 +44,9 @@ static void handler_sigsegv(int sig, siginfo_t *si, void *unused){
 	/* This checks if the SIGSEGV is from the DSM or if an error has occurred */
 	void *addr_begin = dsm.addr;
 	void *addr_end = dsm.addr + dsm.size;
-	if((addr < addr_begin) || (addr > addr_end) || (end == true)) {
+	if ((addr < addr_begin) || (addr > addr_end) || (end == true)) {
 
-		if(end == true)
+		if (end == true)
 			clean(true);
 
 		/* Throw a new SIGSEGV */ 
@@ -417,9 +417,13 @@ int unlock_dsm() {
 	 * to all the sites in the DSM*/
 	if (dsm_mutex.access_mode == MODE_WRITE) {
 		for (int i = dsm_mutex.id_page_begin; i <= dsm_mutex.id_page_end; i++) {
+
+			// we haven't modified the page
+			if (page_infos.owners[i] != 0)
+				continue;
+
 			dsm.clock++;
 			page_infos.clock[i]++;
-			page_infos.owners[i] = 0;
 			for (int j = 1; j < dsm.nb_sites; j++) {
 				check = send_invalidate(dsm.fd_list[j], i);
 				if (check < 0) {
